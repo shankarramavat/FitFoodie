@@ -9,6 +9,7 @@
         placeholder="enter your email"
         id="email"
         class="box"
+        required
       />
       <input
         type="password"
@@ -16,9 +17,12 @@
         placeholder="enter your password"
         id="password"
         class="box"
+        required
       />
 
-      {{msg}}
+      {% if msg %}
+      <p style="color: #e74c3c; font-size: 1.4rem; margin: 0.6rem 0;">{{ msg }}</p>
+      {% endif %}
       <div class="remember">
         <input type="checkbox" name="" id="remember-me" />
         <label for="remember-me">remember me</label>
@@ -27,7 +31,7 @@
       <!-- <p>forget password? <a href="#">click here</a></p> -->
       <p>
         don't have an account?
-        <a id="register-btn" href="register">create one</a>
+        <a id="register-btn" href="{{ url_for('register') }}">create one</a>
       </p>
     </form>
   </div>

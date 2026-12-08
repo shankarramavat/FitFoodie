@@ -1,0 +1,14 @@
+.git/
+__pycache__/
+*.pyc
+*.pyo
+.env
+trio/.env
+trio/node_modules/
+trio/__pycache__/
+*.md
+debug_deploy.py
+test_db.py
+setup_db.py
+railway_schema.sql
+Procfile

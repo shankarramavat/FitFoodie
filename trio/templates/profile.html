@@ -1,19 +1,47 @@
 {% extends 'layout.html' %}
 {% block content %}
+<div class="container" style="max-width: 700px; margin: 4rem auto; background: #fff; padding: 3rem; border-radius: 1.2rem; box-shadow: 0 0.6rem 1.8rem rgba(0,0,0,0.08);">
+  <h2 class="profilehead" style="font-size: 2.6rem; color: #130f40; margin-bottom: 1.5rem;">Profile &amp; Daily Goals</h2>
 
-  <h2 class="profilehead">Profile</h2>
-  <div class="details">
-      <p class="pdetails">Your account details are:</p>
-      <table class="center">
-        
-          <tr>
-              <td>Username:</td>
-              <td>{{ account['username'] }}</td>
-          </tr>
-          <tr>
-              <td>Email:</td>
-              <td>{{ account['email'] }}</td>
-          </tr>
-      </table>
+  {% if msg %}
+    <div class="alert alert-success" style="font-size: 1.45rem;">{{ msg }}</div>
+  {% endif %}
+
+  <div class="details" style="margin-bottom: 2.5rem;">
+    <p class="pdetails" style="font-size: 1.6rem; color: #666;">Your account details:</p>
+    <table class="table" style="font-size: 1.5rem;">
+      <tr>
+        <td><strong>Username:</strong></td>
+        <td style="text-transform: none;">{{ account['username'] }}</td>
+      </tr>
+      <tr>
+        <td><strong>Email:</strong></td>
+        <td style="text-transform: none;">{{ account['email'] }}</td>
+      </tr>
+    </table>
   </div>
+
+  <hr />
+  <h3 style="font-size: 2rem; color: #130f40; margin: 1.5rem 0;">Set Daily Nutrition Targets</h3>
+  <form method="POST" action="{{ url_for('profile') }}" style="font-size: 1.5rem;">
+    <div class="form-group">
+      <label for="calorie_goal">Daily Calorie Goal (kcal)</label>
+      <input type="number" class="form-control" id="calorie_goal" name="calorie_goal" value="{{ goals.calorie_goal }}" min="500" max="10000" required style="font-size: 1.5rem;" />
+    </div>
+    <div class="form-group">
+      <label for="protein_goal_g">Daily Protein Goal (g)</label>
+      <input type="number" class="form-control" id="protein_goal_g" name="protein_goal_g" value="{{ (goals.protein_goal / 1000) | int }}" min="10" max="500" required style="font-size: 1.5rem;" />
+    </div>
+    <div class="form-group">
+      <label for="carbs_goal_g">Daily Carbohydrates Goal (g)</label>
+      <input type="number" class="form-control" id="carbs_goal_g" name="carbs_goal_g" value="{{ (goals.carbs_goal / 1000) | int }}" min="10" max="1000" required style="font-size: 1.5rem;" />
+    </div>
+    <div class="form-group">
+      <label for="fat_goal_g">Daily Fat Goal (g)</label>
+      <input type="number" class="form-control" id="fat_goal_g" name="fat_goal_g" value="{{ (goals.fat_goal / 1000) | int }}" min="10" max="500" required style="font-size: 1.5rem;" />
+    </div>
+    <button type="submit" class="btn">Save Goals</button>
+    <a href="{{ url_for('dashboard') }}" class="btn" style="background: #130f40; margin-left: 1rem;">Back to Dashboard</a>
+  </form>
+</div>
 {% endblock %}

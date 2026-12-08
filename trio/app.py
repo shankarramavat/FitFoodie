@@ -1,480 +1,670 @@
-import os
-from dotenv import load_dotenv
-load_dotenv()
-
-from flask import Flask 
-from flask import Blueprint,render_template,request,redirect,url_for,flash,session 
-from flask import g
-import pymysql
-
-import re
-import urllib.request 
-import os 
-from werkzeug.utils import secure_filename 
-from PIL import Image 
-from ml_model import food_identifier 
-from food import nutrients
-import datetime as DT
+import base64
 import datetime as DT
 import json
-import base64
+import os
+import re
 from io import BytesIO
+from urllib.parse import parse_qs, unquote, urlparse
 
+import pymysql
+from dotenv import load_dotenv
+from flask import (
+    Flask,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from PIL import Image
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+from food import estimate_calories, nutrients
+from ml_model import food_identifier_candidates
+
+load_dotenv()
 
 app = Flask(__name__)
 
+
 class MySQL:
-    def __init__(self, app=None):
-        self.app = app
-        if app:
-            self.init_app(app)
-            
-    def init_app(self, app):
-        self.app = app
-        @app.teardown_appcontext
+    def __init__(self, flask_app=None):
+        self.app = flask_app
+        if flask_app:
+            self.init_app(flask_app)
+
+    def init_app(self, flask_app):
+        self.app = flask_app
+
+        @flask_app.teardown_appcontext
         def close_db(error):
-            db = getattr(g, '_database', None)
+            db = getattr(g, "_database", None)
             if db is not None:
-                db.close()
+                try:
+                    db.close()
+                except Exception:
+                    pass
 
     @property
     def connection(self):
-        db = getattr(g, '_database', None)
-        if db is None:
-            db = g._database = pymysql.connect(
-                host=self.app.config['MYSQL_HOST'],
-                user=self.app.config['MYSQL_USER'],
-                password=self.app.config['MYSQL_PASSWORD'],
-                db=self.app.config['MYSQL_DB'],
-                port=self.app.config.get('MYSQL_PORT', 3306)
-            )
+        db = getattr(g, "_database", None)
+        if db is not None:
+            try:
+                db.ping(reconnect=True)
+                return db
+            except Exception:
+                db = None
+
+        connect_kwargs = {
+            "host": self.app.config["MYSQL_HOST"],
+            "user": self.app.config["MYSQL_USER"],
+            "password": self.app.config["MYSQL_PASSWORD"],
+            "db": self.app.config["MYSQL_DB"],
+            "port": int(self.app.config.get("MYSQL_PORT", 3306)),
+            "connect_timeout": 10,
+            "charset": "utf8mb4",
+        }
+        if self.app.config.get("MYSQL_SSL"):
+            connect_kwargs["ssl"] = {"ssl": {}}
+
+        db = g._database = pymysql.connect(**connect_kwargs)
         return db
+
 
 mysql = MySQL(app)
 
+app.secret_key = os.getenv("FLASK_SECRET_KEY", "default_secret_key")
 
-app.secret_key = os.getenv('FLASK_SECRET_KEY', 'default_secret_key')
-
-# Support for DATABASE_URL (external databases like Aiven, PlanetScale)
-database_url = os.getenv('DATABASE_URL')
-if database_url and database_url.startswith('mysql://'):
-    # Parse DATABASE_URL: mysql://user:pass@host:port/dbname
-    import re
-    match = re.match(r'mysql://([^:]+):([^@]+)@([^:]+):(\d+)/(.+)', database_url)
-    if match:
-        app.config['MYSQL_USER'] = match.group(1)
-        app.config['MYSQL_PASSWORD'] = match.group(2)
-        app.config['MYSQL_HOST'] = match.group(3)
-        app.config['MYSQL_PORT'] = int(match.group(4))
-        app.config['MYSQL_DB'] = match.group(5)
-else:
-    # Railway provides these automatically when you add MySQL
-    app.config['MYSQL_HOST'] = os.getenv('MYSQLHOST') or os.getenv('MYSQL_HOST', 'localhost')
-    app.config['MYSQL_USER'] = os.getenv('MYSQLUSER') or os.getenv('MYSQL_USER', 'root')
-    app.config['MYSQL_PASSWORD'] = os.getenv('MYSQLPASSWORD') or os.getenv('MYSQL_PASSWORD', 'root')
-    app.config['MYSQL_DB'] = os.getenv('MYSQLDATABASE') or os.getenv('MYSQL_DB', 'geeklogin')
-    app.config['MYSQL_PORT'] = int(os.getenv('MYSQLPORT') or os.getenv('MYSQL_PORT', '3306'))
+DEFAULT_GOALS = {
+    "calorie_goal": 2000,
+    "protein_goal": 60000,   # mg (60g)
+    "carbs_goal": 250000,    # mg (250g)
+    "fat_goal": 65000,       # mg (65g)
+}
 
 
+def _configure_database():
+    """Configure MySQL connection settings from DATABASE_URL or individual env vars."""
+    database_url = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL")
+    use_ssl = os.getenv("MYSQL_SSL", "").lower() in ("1", "true", "yes", "required")
 
-# Database setup route - visit this ONCE to create tables
-@app.route('/setup-database')
-def setup_database():
-    try:
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        
-        # Create accounts table
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS accounts (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                username VARCHAR(100) NOT NULL,
-                password VARCHAR(255) NOT NULL,
-                email VARCHAR(100) NOT NULL
-            )
-        """)
-        
-        # Create nutrients table
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS nutrients (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                fname VARCHAR(255),
-                u_id INT,
-                fat FLOAT,
-                carbohydrates FLOAT,
-                cholesterol FLOAT,
-                protein FLOAT,
-                sodium FLOAT,
-                time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        
-        mysql.connection.commit()
-        cursor.close()
-        return "<h1>✅ Database tables created successfully!</h1><p>You can now <a href='/fitFoodie/register'>register</a> or <a href='/fitFoodie/login'>login</a></p>"
-    except Exception as e:
-        return f"<h1>❌ Error creating tables:</h1><pre>{str(e)}</pre>", 500
+    if database_url and database_url.startswith("mysql"):
+        parsed = urlparse(database_url)
+        query_params = parse_qs(parsed.query)
+        ssl_mode = (query_params.get("ssl-mode") or query_params.get("sslmode") or [""])[0].lower()
+        host = parsed.hostname or "localhost"
 
-# Debug route to check environment variables
-@app.route('/debug-env')
-def debug_env():
-    env_vars = {
-        'MYSQLHOST': os.getenv('MYSQLHOST', 'NOT SET'),
-        'MYSQLUSER': os.getenv('MYSQLUSER', 'NOT SET'),
-        'MYSQLPASSWORD': '***' if os.getenv('MYSQLPASSWORD') else 'NOT SET',
-        'MYSQLDATABASE': os.getenv('MYSQLDATABASE', 'NOT SET'),
-        'MYSQLPORT': os.getenv('MYSQLPORT', 'NOT SET'),
-        'MYSQL_HOST': os.getenv('MYSQL_HOST', 'NOT SET'),
-        'MYSQL_USER': os.getenv('MYSQL_USER', 'NOT SET'),
-        'MYSQL_PASSWORD': '***' if os.getenv('MYSQL_PASSWORD') else 'NOT SET',
-        'MYSQL_DB': os.getenv('MYSQL_DB', 'NOT SET'),
-        'MYSQL_PORT': os.getenv('MYSQL_PORT', 'NOT SET'),
-        'Config MYSQL_HOST': app.config.get('MYSQL_HOST', 'NOT SET'),
-        'Config MYSQL_PORT': app.config.get('MYSQL_PORT', 'NOT SET'),
-    }
-    html = "<h1>Environment Variables Debug</h1><ul>"
-    for key, value in env_vars.items():
-        html += f"<li><strong>{key}:</strong> {value}</li>"
-    html += "</ul>"
-    return html
-
-# @app.route('/')
-
-@app.route('/fitFoodie/login', methods =['GET', 'POST'])
-def login():
-    msg = ''
-    if request.method == 'POST' and 'email' in request.form and 'password' in request.form:
-        email = request.form['email']
-        password = request.form['password']
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        cursor.execute('SELECT * FROM accounts WHERE email = % s AND password = % s', ( email, password, ))
-        # cursor.execute('SELECT password FROM accounts WHERE email = % s', ( email, ))
-        account = cursor.fetchone()
-        print(account)
-        if account:
-            # Create session data, we can access this data in other route
-            session['loggedin'] = True
-            session['id'] = account['id']
-            # session['email'] = account['email']
-            session['username'] = account['username']
-            # Redirect to home page
-            return redirect(url_for('home'))
-        # if account:
-        #   print("Inside account")
-        #   if account['password'] == password:
-        #       msg = 'Logged in successfully !'
-        #       return render_template('home.html', msg = msg,email=email,account=account)
-        else:
-            msg = 'Incorrect username / password !'
-    return render_template('login.html', msg = msg)
-
-@app.route('/')
-def home():
-    # Check if user is loggedin
-    login=False
-    if 'loggedin' in session:
-        # User is loggedin show them the home page
-        # User is not loggedin redirect to login page
-        login=True
-        return render_template('home.html', username=session['username'], login=login)
-    return render_template('home.html', login=login)
-    # return redirect(url_for('home'))
-
-@app.route('/fitFoodie/logout')
-def logout():
-    # Remove session data, this will log the user out
-   session.pop('loggedin', None)
-   session.pop('id', None)
-   session.pop('email', None)
-   # Redirect to login page
-   return redirect(url_for('login'))
-
-@app.route('/fitFoodie/register', methods =['GET', 'POST'])
-def register():
-    msg = ''
-    if request.method == 'POST' and 'username' in request.form and 'password' in request.form and 'email' in request.form :
-        username = request.form['username']
-        password = request.form['password']
-        email = request.form['email']
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        cursor.execute('SELECT * FROM accounts WHERE username = %s', (username, ))
-        account = cursor.fetchone()
-        if account:
-            msg = 'Account already exists !'
-        elif not re.match(r'[^@]+@[^@]+\.[^@]+', email):
-            msg = 'Invalid email address !'
-        elif not re.match(r'[A-Za-z0-9]+', username):
-            msg = 'Username must contain only characters and numbers !'
-        elif not username or not password or not email:
-            msg = 'Please fill out the form !'
-        else:
-            cursor.execute('INSERT INTO accounts VALUES (NULL, %s, %s, %s)', (username, password, email, ))
-            mysql.connection.commit()
-            msg = 'You have successfully registered !'
-            # print(msg)
-            return redirect(url_for('login'))
-    elif request.method == 'POST':
-        msg = 'Please fill out the form !'
-    return render_template('register.html', msg = msg)
-
-@app.route('/fitFoodie/profile')
-def profile():
-    # Check if user is loggedin
-    login=False
-    if 'loggedin' in session:
-        # We need all the account info for the user so we can display it on the profile page
-        login=True
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        cursor.execute('SELECT * FROM accounts WHERE id = %s', (session['id'],))
-        account = cursor.fetchone()
-        # Show the profile page with account info
-        return render_template('profile.html', account=account,login=login)
-    # User is not loggedin redirect to login page
-    return redirect(url_for('login'))
+        app.config["MYSQL_USER"] = unquote(parsed.username or "root")
+        app.config["MYSQL_PASSWORD"] = unquote(parsed.password or "")
+        app.config["MYSQL_HOST"] = host
+        app.config["MYSQL_PORT"] = parsed.port or 3306
+        app.config["MYSQL_DB"] = parsed.path.lstrip("/") or "defaultdb"
+        app.config["MYSQL_SSL"] = (
+            use_ssl
+            or ssl_mode in ("required", "verify_ca", "verify_identity")
+            or any(domain in host for domain in (".aivencloud.com", ".tidbcloud.com", ".psdb.cloud"))
+        )
+    else:
+        host = os.getenv("MYSQLHOST") or os.getenv("MYSQL_HOST", "localhost")
+        app.config["MYSQL_HOST"] = host
+        app.config["MYSQL_USER"] = os.getenv("MYSQLUSER") or os.getenv("MYSQL_USER", "root")
+        app.config["MYSQL_PASSWORD"] = os.getenv("MYSQLPASSWORD") or os.getenv("MYSQL_PASSWORD", "root")
+        app.config["MYSQL_DB"] = os.getenv("MYSQLDATABASE") or os.getenv("MYSQL_DB", "geeklogin")
+        app.config["MYSQL_PORT"] = int(os.getenv("MYSQLPORT") or os.getenv("MYSQL_PORT", "3306"))
+        app.config["MYSQL_SSL"] = use_ssl or any(
+            domain in host for domain in (".aivencloud.com", ".tidbcloud.com", ".psdb.cloud")
+        )
 
 
-UPLOAD_FOLDER = "static/uploads/"
-
-ALLOWED_EXTENSIONS = set(['png', 'jpg', 'jpeg', 'gif'])
-
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-
-@app.route('/fitFoodie/input',methods=['GET'])
-def input():
-    return render_template('input.html',login=True)
+_configure_database()
 
 
-@app.route('/fitFoodie/output',methods=['POST'])
-def upload_input():
-    inp = request.form['inp']
-    nutr=nutrients(inp)
-    print(nutr)
-    # print(nutr)
-    nutrients_value=nutr[0]
-    print(nutrients_value)
-    # print(food_name)
-    nutr=nutr[1]
+def _verify_password(stored_password, provided_password):
+    """Verify hashed passwords and gracefully support legacy plaintext rows."""
+    if not stored_password:
+        return False
+    if stored_password.startswith(("pbkdf2:", "scrypt:")):
+        return check_password_hash(stored_password, provided_password)
+    return stored_password == provided_password
+
+
+def _ensure_tables():
+    """Create required database tables if they do not already exist."""
     cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-    cursor.execute('INSERT INTO nutrients VALUES (NULL,%s,%s,%s,%s,%s,%s,%s,DEFAULT)', (inp, session['id'],nutrients_value['fat'],nutrients_value['carbohydrates'],nutrients_value['cholesterol'],nutrients_value['protein'],nutrients_value['sodium'],))
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS accounts (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            username VARCHAR(100) NOT NULL,
+            password VARCHAR(255) NOT NULL,
+            email VARCHAR(100) NOT NULL
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS nutrients (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            fname VARCHAR(255),
+            u_id INT,
+            fat FLOAT,
+            carbohydrates FLOAT,
+            cholesterol FLOAT,
+            protein FLOAT,
+            sodium FLOAT,
+            time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_goals (
+            u_id INT PRIMARY KEY,
+            calorie_goal INT DEFAULT 2000,
+            protein_goal INT DEFAULT 60000,
+            carbs_goal INT DEFAULT 250000,
+            fat_goal INT DEFAULT 65000
+        )
+        """
+    )
     mysql.connection.commit()
     cursor.close()
-    return render_template('result.html',nutr=nutr,login=True,inp=inp)
 
 
+def _get_user_goals(user_id):
+    """Fetch user's daily nutrition goals, falling back to sensible defaults."""
+    goals = DEFAULT_GOALS.copy()
+    try:
+        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("SELECT * FROM user_goals WHERE u_id = %s", (user_id,))
+        row = cursor.fetchone()
+        cursor.close()
+        if row:
+            for key in goals:
+                if row.get(key):
+                    goals[key] = int(row[key])
+    except Exception:
+        pass
+    return goals
 
-@app.route('/fitFoodie/upload',methods=['GET'])
+
+def _parse_servings(raw_value):
+    try:
+        val = float(raw_value)
+        return max(0.25, min(10.0, val))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+@app.route("/status")
+def status():
+    try:
+        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("SELECT 1 AS ok")
+        cursor.fetchone()
+        cursor.close()
+        return jsonify({"status": "ok", "database": "connected"}), 200
+    except Exception as exc:
+        return jsonify({"status": "error", "database": str(exc)}), 500
+
+
+@app.route("/setup-database")
+def setup_database():
+    try:
+        _ensure_tables()
+        return (
+            "<h1>Database tables created successfully!</h1>"
+            "<p>You can now <a href='/fitFoodie/register'>register</a> "
+            "or <a href='/fitFoodie/login'>login</a>.</p>"
+        )
+    except Exception as exc:
+        return f"<h1>Error creating tables:</h1><pre>{str(exc)}</pre>", 500
+
+
+@app.route("/fitFoodie/login", methods=["GET", "POST"])
+def login():
+    msg = request.args.get("msg", "")
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        if not email or not password:
+            return render_template("login.html", msg="Please enter email and password!")
+
+        try:
+            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+            cursor.execute("SELECT * FROM accounts WHERE email = %s", (email,))
+            account = cursor.fetchone()
+            cursor.close()
+        except Exception as exc:
+            print(f"Login DB error: {exc}")
+            return render_template(
+                "login.html",
+                msg="Database connection failed. Please check database configuration.",
+            )
+
+        if account and _verify_password(account.get("password"), password):
+            session["loggedin"] = True
+            session["id"] = account["id"]
+            session["username"] = account["username"]
+            session["email"] = account["email"]
+            return redirect(url_for("home"))
+
+        msg = "Incorrect email or password!"
+    return render_template("login.html", msg=msg)
+
+
+@app.route("/")
+def home():
+    if "loggedin" in session:
+        return render_template("home.html", username=session.get("username"), login=True)
+    return render_template("home.html", login=False)
+
+
+@app.route("/fitFoodie/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.route("/fitFoodie/register", methods=["GET", "POST"])
+def register():
+    msg = ""
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password")
+        email = request.form.get("email", "").strip()
+
+        if not username or not password or not email:
+            msg = "Please fill out the form!"
+        elif confirm_password is not None and password != confirm_password:
+            msg = "Passwords do not match!"
+        elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            msg = "Invalid email address!"
+        elif not re.match(r"^[A-Za-z0-9_]+$", username):
+            msg = "Username must contain only letters, numbers, and underscores!"
+        else:
+            try:
+                _ensure_tables()
+                cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+                cursor.execute(
+                    "SELECT id FROM accounts WHERE username = %s OR email = %s",
+                    (username, email),
+                )
+                account = cursor.fetchone()
+                if account:
+                    cursor.close()
+                    msg = "Account with this username or email already exists!"
+                else:
+                    hashed_pw = generate_password_hash(password)
+                    cursor.execute(
+                        "INSERT INTO accounts (username, password, email) VALUES (%s, %s, %s)",
+                        (username, hashed_pw, email),
+                    )
+                    mysql.connection.commit()
+                    cursor.close()
+                    return redirect(url_for("login", msg="Registration successful! Please login."))
+            except Exception as exc:
+                print(f"Register DB error: {exc}")
+                msg = "Database connection failed. Please check database configuration."
+
+    return render_template("register.html", msg=msg)
+
+
+@app.route("/fitFoodie/profile", methods=["GET", "POST"])
+def profile():
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
+
+    msg = ""
+    if request.method == "POST":
+        try:
+            _ensure_tables()
+            cal_goal = max(500, min(10000, int(request.form.get("calorie_goal", 2000))))
+            protein_goal_g = max(10, min(500, int(request.form.get("protein_goal_g", 60))))
+            carbs_goal_g = max(10, min(1000, int(request.form.get("carbs_goal_g", 250))))
+            fat_goal_g = max(10, min(500, int(request.form.get("fat_goal_g", 65))))
+
+            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+            cursor.execute(
+                """
+                INSERT INTO user_goals (u_id, calorie_goal, protein_goal, carbs_goal, fat_goal)
+                VALUES (%s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    calorie_goal = VALUES(calorie_goal),
+                    protein_goal = VALUES(protein_goal),
+                    carbs_goal = VALUES(carbs_goal),
+                    fat_goal = VALUES(fat_goal)
+                """,
+                (
+                    session["id"],
+                    cal_goal,
+                    protein_goal_g * 1000,
+                    carbs_goal_g * 1000,
+                    fat_goal_g * 1000,
+                ),
+            )
+            mysql.connection.commit()
+            cursor.close()
+            msg = "Daily nutrition goals updated!"
+        except Exception as exc:
+            print(f"Goal update error: {exc}")
+            msg = "Could not update goals right now."
+
+    cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+    cursor.execute("SELECT * FROM accounts WHERE id = %s", (session["id"],))
+    account = cursor.fetchone()
+    cursor.close()
+    if not account:
+        session.clear()
+        return redirect(url_for("login"))
+
+    goals = _get_user_goals(session["id"])
+    return render_template("profile.html", account=account, goals=goals, msg=msg, login=True)
+
+
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+
+
+def allowed_file(filename):
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def _save_nutrient_entry(food_name, user_id, nutrients_value):
+    cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+    cursor.execute(
+        """
+        INSERT INTO nutrients (fname, u_id, fat, carbohydrates, cholesterol, protein, sodium)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            food_name,
+            user_id,
+            float(nutrients_value.get("fat", 0) or 0),
+            float(nutrients_value.get("carbohydrates", 0) or 0),
+            float(nutrients_value.get("cholesterol", 0) or 0),
+            float(nutrients_value.get("protein", 0) or 0),
+            float(nutrients_value.get("sodium", 0) or 0),
+        ),
+    )
+    mysql.connection.commit()
+    cursor.close()
+
+
+@app.route("/fitFoodie/input", methods=["GET"])
+def input():
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
+    return render_template("input.html", login=True)
+
+
+@app.route("/fitFoodie/output", methods=["POST"])
+def upload_input():
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
+
+    inp = request.form.get("inp", "").strip()
+    if not inp:
+        flash("Please enter a food item.")
+        return redirect(url_for("input"))
+
+    servings = _parse_servings(request.form.get("servings", 1.0))
+    nutr_result = nutrients(inp, servings=servings)
+    nutrients_value = nutr_result[0] or {}
+    nutr_img_url = nutr_result[1] or ""
+    calories = estimate_calories(nutrients_value)
+    label = f"{inp} ({servings:g}x)" if servings != 1.0 else inp
+
+    _save_nutrient_entry(label, session["id"], nutrients_value)
+    return render_template(
+        "result.html",
+        nutr=nutr_img_url,
+        nutrients_value=nutrients_value,
+        calories=calories,
+        servings=servings,
+        login=True,
+        inp=label,
+    )
+
+
+@app.route("/fitFoodie/upload", methods=["GET"])
 def upload():
-    return render_template('uploads.html',login=True)
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
+    return render_template("uploads.html", login=True)
 
-@app.route('/fitFoodie/upload', methods=['POST'])
+
+@app.route("/fitFoodie/upload", methods=["POST"])
 def upload_image():
-    if 'file' not in request.files:
-        flash('No file part')
-        return redirect(request.url)
-    file = request.files['file']
-    if file.filename == '':
-        flash('No image selected for uploading')
-        return redirect(request.url)
-    if file and allowed_file(file.filename):
-        filename = secure_filename(file.filename)
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
 
-        # Read file bytes into memory
-        file_bytes = file.read()
-        
-        # Open image for resizing (optional, but good for display consistency)
-        image = Image.open(BytesIO(file_bytes))
-        
-        # Resize for display/consistency if needed, but we process original bytes for ML usually
-        # or we can process the resized bytes. Let's stick to original for ML accuracy 
-        # unless it's too large.
-        # For display, we'll use the resized version converted to base64
-        
+    if "file" not in request.files:
+        flash("No file selected.")
+        return redirect(url_for("upload"))
+
+    file = request.files["file"]
+    if file.filename == "":
+        flash("No image selected for uploading.")
+        return redirect(url_for("upload"))
+
+    if not (file and allowed_file(file.filename)):
+        flash("Allowed image types are: png, jpg, jpeg, gif, webp.")
+        return redirect(url_for("upload"))
+
+    filename = secure_filename(file.filename)
+    file_bytes = file.read()
+    servings = _parse_servings(request.form.get("servings", 1.0))
+
+    try:
+        image = Image.open(BytesIO(file_bytes)).convert("RGB")
         resized_img = image.resize((400, 400))
-        
-        # Convert resized image to base64 for display
         buffered = BytesIO()
         resized_img.save(buffered, format="JPEG")
-        img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
-        
-        # Use original bytes for ML (or resized if you prefer speed)
-        # food_identifier now accepts bytes
-        food_name = food_identifier(file_bytes)
-        
-        nutr=nutrients(food_name)
-        print(food_name)
-        # print(nutr)
-        nutrients_value=nutr[0]
-        print(nutrients_value)
-        print(food_name)
-        nutr=nutr[1]
+        img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
+    except Exception:
+        flash("Invalid image file. Please upload a valid photo.")
+        return redirect(url_for("upload"))
 
-        print(nutr)
-        print(session['id'])
-        print(nutrients_value['fat'])
-        print(nutrients_value['carbohydrates'])
-        print(nutrients_value['cholesterol'])
-        print(nutrients_value['protein'])
-        print(nutrients_value['sodium'])
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        cursor.execute('INSERT INTO nutrients VALUES (NULL,%s,%s,%s,%s,%s,%s,%s,DEFAULT)', (food_name, session['id'],nutrients_value['fat'],nutrients_value['carbohydrates'],nutrients_value['cholesterol'],nutrients_value['protein'],nutrients_value['sodium'],))
-        mysql.connection.commit()
-        cursor.close()
-        
-        # Pass base64 string to template
-        return render_template('uploads.html', filename=filename, image_data=img_str, food=food_name,nutr=nutr,login=True)
-    else:
-        flash('Allowed image types are - png, jpg, jpeg, gif')
-        return redirect(request.url)
+    try:
+        candidates = food_identifier_candidates(file_bytes, top_k=5)
+        food_name = candidates[0]["name"]
+    except Exception as exc:
+        flash(f"Could not identify food from image: {exc}")
+        return redirect(url_for("upload"))
 
-@app.route('/display/<filename>')
+    nutr_result = nutrients(food_name, servings=servings)
+    nutrients_value = nutr_result[0] or {}
+    nutr_img_url = nutr_result[1] or ""
+    calories = estimate_calories(nutrients_value)
+    label = f"{food_name} ({servings:g}x)" if servings != 1.0 else food_name
+
+    _save_nutrient_entry(label, session["id"], nutrients_value)
+
+    return render_template(
+        "uploads.html",
+        filename=filename,
+        image_data=img_str,
+        food=food_name,
+        display_food=label,
+        candidates=candidates,
+        nutr=nutr_img_url,
+        nutrients_value=nutrients_value,
+        calories=calories,
+        servings=servings,
+        login=True,
+    )
+
+
+@app.route("/fitFoodie/delete/<int:entry_id>", methods=["POST"])
+def delete_entry(entry_id):
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
+
+    cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+    try:
+        cursor.execute("DELETE FROM nutrients WHERE id = %s AND u_id = %s", (entry_id, session["id"]))
+    except Exception:
+        cursor.execute("DELETE FROM nutrients WHERE fid = %s AND u_id = %s", (entry_id, session["id"]))
+    mysql.connection.commit()
+    cursor.close()
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/display/<filename>")
 def display_image(filename):
-    #print('display_image filename: ' + filename)
-    return redirect(url_for('static', filename='uploads/' + filename), code=301)
+    return redirect(url_for("static", filename="uploads/" + filename), code=301)
 
-@app.route('/dashboard')
+
+@app.route("/dashboard")
 def dashboard():
-    if 'loggedin' in session:
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        cursor.execute('SELECT * FROM nutrients WHERE u_id = %s', (session['id'],))
-        data=cursor.fetchall()
-        cursor.execute('SELECT sum(fat) FROM nutrients WHERE u_id = %s', (session['id'],))
-        fat=cursor.fetchall()
-        fat=fat[0]['sum(fat)']
-        cursor.execute('SELECT sum(carbohydrates) FROM nutrients WHERE u_id = %s', (session['id'],))
-        carbohydrates=cursor.fetchall()
-        carbohydrates=carbohydrates[0]['sum(carbohydrates)']
-        cursor.execute('SELECT sum(cholesterol) FROM nutrients WHERE u_id = %s', (session['id'],))
-        cholesterol=cursor.fetchall()
-        cholesterol=cholesterol[0]['sum(cholesterol)']
-        cursor.execute('SELECT sum(protein) FROM nutrients WHERE u_id = %s', (session['id'],))
-        protein=cursor.fetchall()
-        protein=protein[0]['sum(protein)']
-        cursor.execute('SELECT sum(sodium) FROM nutrients WHERE u_id = %s', (session['id'],))
-        sodium=cursor.fetchall()
-        sodium=sodium[0]['sum(sodium)']
-        cursor.close()
-        print(fat)
-        # print("data",data[0]['fname'])
-        # return redirect(url_for('getAllHistory',data=data))
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
 
-        return render_template('dashboard.html',data=data,login=True,fat=fat,carbohydrates=carbohydrates,cholesterol=cholesterol,protein=protein,sodium=sodium)
-    return render_template('dashboard.html')
+    cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+    cursor.execute("SELECT * FROM nutrients WHERE u_id = %s ORDER BY time DESC", (session["id"],))
+    raw_rows = cursor.fetchall() or []
 
-    # return render_template('dashboard.html')
+    data = []
+    today_date = DT.date.today()
+    today_totals = {"fat": 0.0, "carbohydrates": 0.0, "cholesterol": 0.0, "protein": 0.0, "sodium": 0.0, "calories": 0.0}
+    all_totals = {"fat": 0.0, "carbohydrates": 0.0, "cholesterol": 0.0, "protein": 0.0, "sodium": 0.0, "calories": 0.0}
 
-@app.route('/getAllHistory')
+    for row in raw_rows:
+        item = dict(row)
+        item["entry_id"] = item.get("id") or item.get("fid")
+        row_cal = estimate_calories(item)
+        item["calories"] = row_cal
+
+        for key in ("fat", "carbohydrates", "cholesterol", "protein", "sodium"):
+            all_totals[key] += float(item.get(key) or 0)
+        all_totals["calories"] += row_cal
+
+        row_time = item.get("time")
+        row_date = row_time.date() if isinstance(row_time, DT.datetime) else row_time
+        if row_date == today_date:
+            for key in ("fat", "carbohydrates", "cholesterol", "protein", "sodium"):
+                today_totals[key] += float(item.get(key) or 0)
+            today_totals["calories"] += row_cal
+
+        data.append(item)
+
+    cursor.close()
+
+    goals = _get_user_goals(session["id"])
+    progress = {
+        "calories_pct": min(100, round((today_totals["calories"] / goals["calorie_goal"]) * 100)) if goals["calorie_goal"] else 0,
+        "protein_pct": min(100, round((today_totals["protein"] / goals["protein_goal"]) * 100)) if goals["protein_goal"] else 0,
+        "carbs_pct": min(100, round((today_totals["carbohydrates"] / goals["carbs_goal"]) * 100)) if goals["carbs_goal"] else 0,
+        "fat_pct": min(100, round((today_totals["fat"] / goals["fat_goal"]) * 100)) if goals["fat_goal"] else 0,
+    }
+
+    return render_template(
+        "dashboard.html",
+        data=data,
+        login=True,
+        fat=round(all_totals["fat"], 2),
+        carbohydrates=round(all_totals["carbohydrates"], 2),
+        cholesterol=round(all_totals["cholesterol"], 2),
+        protein=round(all_totals["protein"], 2),
+        sodium=round(all_totals["sodium"], 2),
+        total_calories=round(all_totals["calories"], 1),
+        today_totals={k: round(v, 1) for k, v in today_totals.items()},
+        goals=goals,
+        progress=progress,
+    )
+
+
+@app.route("/getAllHistory")
 def getAllHistory():
-    if 'loggedin' in session:
-        print("hello")
-        cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-        cursor.execute('SELECT * FROM nutrients WHERE u_id = %s', (session['id'],))
-        data=cursor.fetchall()
-        cursor.close()
-        # print("data",data[0]['fname'])
-        return render_template('dashboard.html',data=data)
-    return render_template('dashboard.html')
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
+    return redirect(url_for("dashboard"))
 
-@app.route('/fitFoodie/report', methods=['GET', 'POST'])
+
+ALLOWED_REPORT_NUTRIENTS = {
+    "fat": "fat",
+    "protein": "protein",
+    "sodium": "sodium",
+    "cholesterol": "cholesterol",
+}
+
+
+@app.route("/fitFoodie/report", methods=["GET", "POST"])
 def getDailyReport():
-    isPost=False
-    if 'loggedin' in session:
-       isPost=True
-       nutrient = request.form.get('ntrlist')
-       period = request.form.get('duration')
-       print(nutrient, period)
-       today = DT.date.today()
-       current_month=today.month
-       current_year=today.year
-       till_last_date=DT.date.today()
-       quantity=[]
-       durations=[]
-       if(period=='W'):
-        till_last_date = today - DT.timedelta(days=7)
-        data=[]
-        if nutrient=='fat':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(fat) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-        if nutrient=='protein':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(protein) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-        if nutrient=='sodium':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(sodium) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-        if nutrient=='cholesterol':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(cholesterol) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-        print(data)
-        for d in data:
-            quantity.append(d['nutr'])
-            dates=d['time'].strftime("%m/%d/%Y")
-            durations.append(dates)
-        print(quantity, durations)
-       elif(period=='M'):
-         till_last_date=DT.datetime(current_year,current_month,1)
-         till_last_date=till_last_date.date()
-         if nutrient=='fat':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(fat) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-         if nutrient=='protein':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(protein) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-         if nutrient=='sodium':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(sodium) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-         if nutrient=='cholesterol':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(cholesterol) as nutr, time from nutrients where u_id=%s and time<=%s and time>=%s group by time order by time', (session['id'],today, till_last_date,))
-            data=cursor.fetchall()
-         print(data)
-         for d in data:
-            quantity.append(d['nutr'])
-            dates=d['time'].strftime("%m/%d/%Y")
-            durations.append(dates)
-         print(quantity, durations)
-       elif(period=='Y'):
-         months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']
-         till_last_date=DT.datetime(current_year,1,1)
-         till_last_date=till_last_date.date()
-         if nutrient=='fat':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(fat) as nutr, month(time) as time from nutrients where u_id=%s and  year(time)=%s group by month(time) order by month(time)', (session['id'],current_year,))
-            data=cursor.fetchall()
-         if nutrient=='protein':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(protein) as nutr, month(time) as time from nutrients where u_id=%s and  year(time)=%s group by month(time) order by month(time)', (session['id'],current_year,))
-            data=cursor.fetchall()
-         if nutrient=='sodium':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(sodium) as nutr, month(time) as time from nutrients where u_id=%s and  year(time)=%s group by month(time) order by month(time)', (session['id'],current_year,))
-            data=cursor.fetchall()
-         if nutrient=='cholesterol':
-            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
-            cursor.execute('select sum(cholesterol) as nutr, month(time) as time from nutrients where u_id=%s and  year(time)=%s group by month(time) order by month(time)', (session['id'],current_year,))
-            data=cursor.fetchall()
-         print(data)
-         for d in data:
-            idx=len(quantity)
-            quantity.append(d['nutr'])
-            durations.append(months[idx])
-         print(quantity, durations)
-         
-       print(today,till_last_date)
-       return render_template('charts.html', quantity=json.dumps(quantity), durations=json.dumps(durations), nutrient=nutrient, period=period,isPost=isPost)
-    # else:
-    #   if len(quantity)>0:
-    #     isPost=True
-    #   return render_template('charts.html', isPost=isPost)
-    return render_template('charts.html')
+    if "loggedin" not in session:
+        return redirect(url_for("login"))
 
-# Vercel serverless function handler
-# The app instance is automatically used by Vercel
+    quantity = []
+    durations = []
+    nutrient = "fat"
+    period = "M"
+    is_post = request.method == "POST"
+
+    if is_post:
+        nutrient = request.form.get("ntrlist", "fat")
+        period = request.form.get("duration", "M")
+        col = ALLOWED_REPORT_NUTRIENTS.get(nutrient)
+
+        if col:
+            today = DT.date.today()
+            cursor = mysql.connection.cursor(pymysql.cursors.DictCursor)
+
+            if period in ("W", "M"):
+                start_date = (
+                    today - DT.timedelta(days=7)
+                    if period == "W"
+                    else DT.date(today.year, today.month, 1)
+                )
+                cursor.execute(
+                    f"""
+                    SELECT SUM({col}) AS nutr, DATE(time) AS day_time
+                    FROM nutrients
+                    WHERE u_id = %s AND DATE(time) <= %s AND DATE(time) >= %s
+                    GROUP BY DATE(time)
+                    ORDER BY DATE(time)
+                    """,
+                    (session["id"], today, start_date),
+                )
+                rows = cursor.fetchall()
+                for row in rows:
+                    quantity.append(round(float(row["nutr"] or 0), 2))
+                    durations.append(row["day_time"].strftime("%m/%d/%Y"))
+            elif period == "Y":
+                months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+                cursor.execute(
+                    f"""
+                    SELECT SUM({col}) AS nutr, MONTH(time) AS month_num
+                    FROM nutrients
+                    WHERE u_id = %s AND YEAR(time) = %s
+                    GROUP BY MONTH(time)
+                    ORDER BY MONTH(time)
+                    """,
+                    (session["id"], today.year),
+                )
+                rows = cursor.fetchall()
+                for row in rows:
+                    month_idx = int(row["month_num"]) - 1
+                    if 0 <= month_idx < 12:
+                        quantity.append(round(float(row["nutr"] or 0), 2))
+                        durations.append(months[month_idx])
+
+            cursor.close()
+
+    return render_template(
+        "charts.html",
+        quantity=json.dumps(quantity),
+        durations=json.dumps(durations),
+        nutrient=nutrient,
+        period=period,
+        isPost=is_post,
+        login=True,
+    )
+
 
 if __name__ == "__main__":
     app.run(debug=True)

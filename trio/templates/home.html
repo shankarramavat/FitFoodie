@@ -12,14 +12,10 @@
     <span><h1>Try out our model</h1></span>
     
     <p>Upload an image of food and you will get the nutritional value on one click-></p>
-    <form action="/fitFoodie/upload" method="POST" enctype="multipart/form-data">
-      <!-- <input type="file" class="btn" name="file"></input>
-      <br> -->
-      
       {% if login %}
-      <button type="submit" class="btn upload_img">Upload Image</button>
+      <a href="{{ url_for('upload') }}" class="btn upload_img">Upload Image</a>
+      <a href="{{ url_for('input') }}" class="btn" style="margin-left: 1rem;">Enter Food Name</a>
       {% endif %}
-
 
 {% if not login %}
 
@@ -50,8 +46,6 @@ Upload Image
 
 
 {% endif %}
-
-    </form>
   </div>
 
   <div class="image">

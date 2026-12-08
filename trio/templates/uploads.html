@@ -1,47 +1,107 @@
 {% extends 'layout.html' %}
 {% block content %}
-    <h1 class="heading">Food Nutritional breakdown</h1>
-    
+<div class="container" style="max-width: 850px; margin: 3rem auto; background: #fff; padding: 3rem; border-radius: 1.2rem; box-shadow: 0 0.6rem 1.8rem rgba(0,0,0,0.08);">
+    <h1 class="heading" style="font-size: 2.8rem; color: #130f40;">Food Nutritional Breakdown</h1>
 
-    
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <ul class="alert alert-warning" style="list-style: none; padding: 1rem; font-size: 1.5rem;">
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+            </ul>
+        {% endif %}
+    {% endwith %}
 
-    <div class="container">
-        {% with messages = get_flashed_messages() %}
-            {% if messages %}
-                <ul>
-                {% for message in messages %}
-            <div>
-                <img src="{{nutr}}" class="result" alt="Nutrients">
+    {% if filename %}
+        <div style="margin: 2rem 0;">
+            <h2 style="font-size: 2.2rem; color: #27ae60;">Detected: <strong>{{ display_food or food }}</strong></h2>
+
+            {% if image_data %}
+                <img src="data:image/jpeg;base64,{{ image_data }}" alt="{{ food }}" style="max-width: 280px; border-radius: 10px; margin: 1.2rem 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+            {% endif %}
+
+            {% if nutrients_value %}
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1rem; margin: 1.5rem 0;">
+                <div style="background: #f8faf8; padding: 1rem; border-radius: 8px; border-left: 4px solid #27ae60;">
+                    <div style="font-size: 1.2rem; color: #666;">Calories</div>
+                    <div style="font-size: 1.8rem; font-weight: 700;">{{ calories }} kcal</div>
+                </div>
+                <div style="background: #f8faf8; padding: 1rem; border-radius: 8px; border-left: 4px solid #2980b9;">
+                    <div style="font-size: 1.2rem; color: #666;">Protein</div>
+                    <div style="font-size: 1.8rem; font-weight: 700;">{{ nutrients_value.get('protein', 0) }} mg</div>
+                </div>
+                <div style="background: #f8faf8; padding: 1rem; border-radius: 8px; border-left: 4px solid #f39c12;">
+                    <div style="font-size: 1.2rem; color: #666;">Carbs</div>
+                    <div style="font-size: 1.8rem; font-weight: 700;">{{ nutrients_value.get('carbohydrates', 0) }} mg</div>
+                </div>
+                <div style="background: #f8faf8; padding: 1rem; border-radius: 8px; border-left: 4px solid #e67e22;">
+                    <div style="font-size: 1.2rem; color: #666;">Fat</div>
+                    <div style="font-size: 1.8rem; font-weight: 700;">{{ nutrients_value.get('fat', 0) }} mg</div>
+                </div>
+                <div style="background: #f8faf8; padding: 1rem; border-radius: 8px; border-left: 4px solid #8e44ad;">
+                    <div style="font-size: 1.2rem; color: #666;">Sodium</div>
+                    <div style="font-size: 1.8rem; font-weight: 700;">{{ nutrients_value.get('sodium', 0) }} mg</div>
+                </div>
             </div>
-            <p id="demo"></p>
-    
-    <script>
-        var f=false;
-    setTimeout(function myFunction() {
-      var txt;
-      
-      if (confirm("Is the food item detected correctly?")) {
-        // txt = "YES";
-        f=true;
-        window.location.href = "input";
-    } 
-    else{
+            {% endif %}
 
-    }
-      document.getElementById("demo").innerHTML = txt;
-    },3000)
-    </script>
-        {% endif %}
+            {% if nutr %}
+                <div style="margin: 1.5rem 0;">
+                    <img src="{{ nutr }}" class="result" alt="Nutrients" style="max-width: 100%; border-radius: 8px;">
+                </div>
+            {% endif %}
 
-        
-        {% if not filename %}
-        <form method="POST" action="/fitFoodie/upload" enctype="multipart/form-data">
-            <input type="file" name="file" class="form-control" autocomplete="off" required>
-            <input type="submit" onclick="myFunction()"value="Submit" class="btn btn-info">
+            {% if candidates and candidates|length > 1 %}
+                <div style="margin-top: 2rem; padding: 1.5rem; background: #f9f9f9; border-radius: 8px;">
+                    <p style="font-size: 1.45rem; color: #333; margin-bottom: 1rem;"><strong>Other AI matches</strong> (click to log instead):</p>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.8rem;">
+                        {% for c in candidates[1:] %}
+                        <form method="POST" action="{{ url_for('upload_input') }}" style="display: inline;">
+                            <input type="hidden" name="inp" value="{{ c.name }}">
+                            <input type="hidden" name="servings" value="{{ servings or 1 }}">
+                            <button type="submit" class="btn" style="font-size: 1.35rem; padding: 0.5rem 1.2rem; background: #130f40;">
+                                {{ c.name }} ({{ c.confidence }}%)
+                            </button>
+                        </form>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
+            <div style="margin-top: 2rem;">
+                <a href="{{ url_for('dashboard') }}" class="btn">View Dashboard</a>
+                <a href="{{ url_for('input') }}" class="btn" style="margin-left: 0.8rem; background: #130f40;">Enter Manually</a>
+                <a href="{{ url_for('upload') }}" class="btn" style="margin-left: 0.8rem;">Upload Another</a>
+            </div>
+        </div>
+    {% else %}
+        <form id="uploadForm" method="POST" action="{{ url_for('upload_image') }}" enctype="multipart/form-data" style="font-size: 1.5rem;">
+            <div class="form-group">
+                <label for="file">Choose Food Photo</label>
+                <input id="file" type="file" name="file" accept="image/*" class="form-control" autocomplete="off" required style="font-size: 1.5rem; height: auto; padding: 0.8rem;">
+            </div>
+            <div class="form-group">
+                <label for="servings">Serving Size</label>
+                <select id="servings" name="servings" class="form-control" style="font-size: 1.5rem; height: auto;">
+                    <option value="0.5">0.5x (Half serving)</option>
+                    <option value="1" selected>1x (Standard serving)</option>
+                    <option value="1.5">1.5x</option>
+                    <option value="2">2x (Double serving)</option>
+                </select>
+            </div>
+            <button id="uploadBtn" type="submit" class="btn">Analyze Food Photo</button>
+            <a href="{{ url_for('input') }}" class="btn" style="background: #130f40; margin-left: 0.8rem;">Or Type Food Name</a>
         </form>
-        {% endif %}
-
-        
-        
-    </div>
+        <p id="uploadSpinner" style="display: none; font-size: 1.6rem; color: #27ae60; margin-top: 1.5rem;">
+            <i class="fas fa-spinner fa-spin"></i> Identifying dish and fetching nutrition facts...
+        </p>
+        <script>
+            document.getElementById("uploadForm").addEventListener("submit", function () {
+                document.getElementById("uploadBtn").disabled = true;
+                document.getElementById("uploadSpinner").style.display = "block";
+            });
+        </script>
+    {% endif %}
+</div>
 {% endblock %}

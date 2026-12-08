@@ -1,96 +1,79 @@
-# ml_model.py (replace your food_identifier function with this)
-
+import base64
 import os
+import requests
 from dotenv import load_dotenv
+
 load_dotenv()
-from clarifai_grpc.channel.clarifai_channel import ClarifaiChannel
-from clarifai_grpc.grpc.api import resources_pb2, service_pb2, service_pb2_grpc
-from clarifai_grpc.grpc.api.status import status_pb2, status_code_pb2
 
-# keep your channel/stub initialization as you already have it
-channel = ClarifaiChannel.get_grpc_channel()
-stub = service_pb2_grpc.V2Stub(channel)
+CLARIFAI_FOOD_MODEL_URL = (
+    "https://api.clarifai.com/v2/users/clarifai/apps/main/models/"
+    "food-item-recognition/versions/1d5fd481e0cf4826aa72ec3ff049e044/outputs"
+)
 
-userDataObject = resources_pb2.UserAppIDSet(user_id="clarifai", app_id="main")
+
+def food_identifier_candidates(image_data, top_k=5):
+    """
+    Given `image_data` (bytes), call Clarifai food-item-recognition REST API
+    and return a list of top predicted items: [{"name": str, "confidence": float}, ...].
+    """
+    clarifai_key = os.getenv("CLARIFAI_API_KEY")
+    if not clarifai_key:
+        raise RuntimeError("CLARIFAI_API_KEY is not configured in environment variables.")
+
+    encoded_image = base64.b64encode(image_data).decode("utf-8")
+    headers = {
+        "Authorization": f"Key {clarifai_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "inputs": [
+            {
+                "data": {
+                    "image": {
+                        "base64": encoded_image,
+                    }
+                }
+            }
+        ]
+    }
+
+    try:
+        response = requests.post(
+            CLARIFAI_FOOD_MODEL_URL,
+            headers=headers,
+            json=payload,
+            timeout=20,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Error calling Clarifai API: {exc}") from exc
+
+    status = data.get("status", {})
+    if status.get("code") != 10000:
+        raise RuntimeError(
+            f"Clarifai API returned failure: code={status.get('code')}, "
+            f"description={status.get('description')}"
+        )
+
+    outputs = data.get("outputs") or []
+    if not outputs:
+        raise RuntimeError("Clarifai returned no outputs.")
+
+    concepts = outputs[0].get("data", {}).get("concepts") or []
+    if not concepts:
+        raise RuntimeError("Clarifai output missing food concepts.")
+
+    return [
+        {
+            "name": c["name"],
+            "confidence": round(float(c.get("value", 0)) * 100, 1),
+        }
+        for c in concepts[:top_k]
+    ]
 
 
 def food_identifier(image_data):
-    """
-    Given `image_data` (bytes), call Clarifai food-item-recognition model
-    and return the top predicted concept name. Raises RuntimeError with diagnostic
-    details on failure.
-    """
-    # Use bytes directly
-    file_bytes = image_data
-
-    # Use env var for key (set CLARIFAI_API_KEY in your environment)
-    CLARIFAI_KEY = os.getenv("CLARIFAI_API_KEY")
-    if not CLARIFAI_KEY:
-        print("Error: CLARIFAI_API_KEY not found in environment variables.")
-        return "Unknown"
-        
-    metadata = (("authorization", "Key " + CLARIFAI_KEY),)
-
-    try:
-        post_model_outputs_response = stub.PostModelOutputs(
-            service_pb2.PostModelOutputsRequest(
-                user_app_id=userDataObject,
-                model_id="food-item-recognition",
-                version_id="1d5fd481e0cf4826aa72ec3ff049e044",
-                inputs=[
-                    resources_pb2.Input(
-                        data=resources_pb2.Data(
-                            image=resources_pb2.Image(base64=file_bytes)
-                        )
-                    )
-                ],
-            ),
-            metadata=metadata,
-        )
-    except Exception as e:
-        # network / client-level error
-        msg = f"Exception calling Clarifai stub.PostModelOutputs: {e}"
-        print(msg)
-        raise RuntimeError(msg) from e
-
-    # DEBUG: print top-level status and raw response summary for diagnostics
-    try:
-        top_status = post_model_outputs_response.status
-        print("Clarifai top-level status:", top_status.code, top_status.description)
-    except Exception:
-        print("Could not read top-level status from response:", post_model_outputs_response)
-
-    # If the API-level status indicates failure, show details and abort
-    if getattr(post_model_outputs_response, "status", None) is not None and post_model_outputs_response.status.code != status_code_pb2.SUCCESS:
-        # safe printing: prefer top-level status fields
-        code = post_model_outputs_response.status.code
-        desc = post_model_outputs_response.status.description
-        details = getattr(post_model_outputs_response.status, "details", None)
-        msg = f"Clarifai API returned failure. code={code}, description={desc}, details={details}"
-        print(msg)
-        raise RuntimeError(msg)
-
-    # Ensure outputs exist
-    outputs = getattr(post_model_outputs_response, "outputs", None)
-    if not outputs:
-        # No outputs. Log full response (string) for debugging
-        raw = str(post_model_outputs_response)
-        msg = "Clarifai returned no outputs. Full response: " + raw
-        print(msg)
-        raise RuntimeError(msg)
-
-    # get the first output (safe since we checked)
-    output = outputs[0]
-
-    # Ensure expected fields exist
-    if not getattr(output, "data", None) or not getattr(output.data, "concepts", None):
-        print("Output has no data.concepts. Full output:", output)
-        raise RuntimeError("Model output missing concepts")
-
-    # Print predicted concepts for debugging
-    print("Predicted concepts:")
-    for concept in output.data.concepts:
-        print("\t%s %.2f" % (concept.name, concept.value))
-
-    # Return top concept's name
-    return output.data.concepts[0].name
+    """Return the top predicted food item name for `image_data`."""
+    candidates = food_identifier_candidates(image_data, top_k=1)
+    return candidates[0]["name"]

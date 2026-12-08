@@ -1,122 +1,145 @@
 {% extends 'layout.html' %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static',filename='css/dashboard.css') }}>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 
 <section class="home-section">
-    <div class="home-content">
-      <div class="overview-boxes">
-        <div class="box">
-          <div class="right-side">
-            <div class="box-topic">Total fats</div>
-            <div class="number">{{fat}}</div>
-            <div class="indicator">
-              <i class='bx bx-up-arrow-alt'></i>
-              <!-- <span class="text">Up from yesterday</span> -->
-            </div>
-          </div>
-          <i class='bx bx-cart-alt cart'></i>
+  <div class="home-content">
+    <div class="goals-panel">
+      <div class="forFlex" style="margin-top: 0;">
+        <h2>Today's Nutrition Progress</h2>
+        <div>
+          <a href="{{ url_for('upload') }}" class="btn">Scan Food</a>
+          <a href="{{ url_for('input') }}" class="btn" style="margin-left: 0.8rem;">Add Manually</a>
+          <a href="{{ url_for('profile') }}" class="btn" style="margin-left: 0.8rem; background: #130f40;">Edit Goals</a>
         </div>
-        <div class="box">
-          <div class="right-side">
-            <div class="box-topic">Total Carbohydrates</div>
-            <div class="number">{{carbohydrates}}</div>
-            <div class="indicator">
-              <i class='bx bx-up-arrow-alt'></i>
-              <!-- <span class="text">Up from yesterday</span> -->
-            </div>
+      </div>
+
+      <div class="goal-grid">
+        <div class="goal-item">
+          <label>
+            <span>Calories</span>
+            <span>{{ today_totals.calories }} / {{ goals.calorie_goal }} kcal ({{ progress.calories_pct }}%)</span>
+          </label>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: {{ progress.calories_pct }}%;"></div>
           </div>
-          <i class='bx bxs-cart-add cart two' ></i>
         </div>
-        <div class="box">
-          <div class="right-side">
-            <div class="box-topic">Total Cholesterol</div>
-            <div class="number">{{cholesterol}}</div>
-            <div class="indicator">
-              <i class='bx bx-up-arrow-alt'></i>
-              <!-- <span class="text">Up from yesterday</span> -->
-            </div>
+
+        <div class="goal-item">
+          <label>
+            <span>Protein</span>
+            <span>{{ (today_totals.protein / 1000) | round(1) }} / {{ (goals.protein_goal / 1000) | round(0) }} g ({{ progress.protein_pct }}%)</span>
+          </label>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: {{ progress.protein_pct }}%; background: #2980b9;"></div>
           </div>
-          <i class='bx bx-cart cart three' ></i>
         </div>
-        
-        <div class="box">
-          <div class="right-side">
-            <div class="box-topic">Total protein</div>
-            <div class="number">{{protein}}</div>
-            <div class="indicator">
-              <i class='bx bx-down-arrow-alt down'></i>
-              <!-- <span class="text">Down From Today</span> -->
-            </div>
+
+        <div class="goal-item">
+          <label>
+            <span>Carbs</span>
+            <span>{{ (today_totals.carbohydrates / 1000) | round(1) }} / {{ (goals.carbs_goal / 1000) | round(0) }} g ({{ progress.carbs_pct }}%)</span>
+          </label>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: {{ progress.carbs_pct }}%; background: #f39c12;"></div>
           </div>
-          <i class='bx bxs-cart-download cart four' ></i>
         </div>
-        
+
+        <div class="goal-item">
+          <label>
+            <span>Fat</span>
+            <span>{{ (today_totals.fat / 1000) | round(1) }} / {{ (goals.fat_goal / 1000) | round(0) }} g ({{ progress.fat_pct }}%)</span>
+          </label>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: {{ progress.fat_pct }}%; background: #e67e22;"></div>
+          </div>
+        </div>
+      </div>
     </div>
+
+    <div class="overview-boxes">
+      <div class="box">
+        <div class="box-topic">Total Estimated Calories</div>
+        <div class="number">{{ total_calories }} kcal</div>
+        <div class="sub-note">All logged meals</div>
+      </div>
+      <div class="box">
+        <div class="box-topic">Total Fats</div>
+        <div class="number">{{ fat }} mg</div>
+        <div class="sub-note">{{ (fat / 1000) | round(2) }} g</div>
+      </div>
+      <div class="box">
+        <div class="box-topic">Total Carbohydrates</div>
+        <div class="number">{{ carbohydrates }} mg</div>
+        <div class="sub-note">{{ (carbohydrates / 1000) | round(2) }} g</div>
+      </div>
+      <div class="box">
+        <div class="box-topic">Total Protein</div>
+        <div class="number">{{ protein }} mg</div>
+        <div class="sub-note">{{ (protein / 1000) | round(2) }} g</div>
+      </div>
+      <div class="box">
+        <div class="box-topic">Total Cholesterol</div>
+        <div class="number">{{ cholesterol }} mg</div>
+      </div>
+      <div class="box">
+        <div class="box-topic">Total Sodium</div>
+        <div class="number">{{ sodium }} mg</div>
+      </div>
+    </div>
+
     <div class="forFlex">
-    <h4>**All values are in milligrams**</h4>
-    <a href="/fitFoodie/report"><h1>Get report weekly,monthly and yearly</h1></a>
-    <br>
-    <br>
-    <h3>Below table shows complete history</h3>
+      <div>
+        <h3 style="font-size: 2rem; color: #130f40;">Meal History</h3>
+        <p style="font-size: 1.35rem; color: #666;">All nutrient values are stored in milligrams (mg)</p>
+      </div>
+      <a href="/fitFoodie/report" class="btn">Weekly / Monthly / Yearly Charts</a>
     </div>
-  
+
     <div class="history">
-    <!-- <h1>History</h1> -->
-    <table>
-      <tr style="color:white; 
-          background-color:black;">
-          <td>Food</td>
-          <td>Fats</td>
-          <td>Proteins</td>
-          <td>Carbohydrates</td>
-          <td>Cholesterol</td>
-          <td>Sodium</td>
-          <td>Time</td>
-      </tr>
-      {% if data %}
-    {% for d in data %}
-    
-      <tr>
-        <td>
-          {{d['fname']}}
-        </td>
-        <td>
-          {{d['fat']}}
-        </td>
-        <td>
-          {{d['protein']}}
-        </td>
-          <td>
-            {{d['carbohydrates']}}
-          </td>
-          <td>
-            {{d['cholesterol']}}
-          </td>
-          <td>
-            {{d['sodium']}}
-          </td>
-          <td>
-            {{d['time']}}
-          </td>
-          
-      </tr>
-      
-
-    {% endfor %}
-    {% endif %}
-  {% endblock %}
+      <table>
+        <thead>
+          <tr>
+            <th>Food</th>
+            <th>Est. Calories</th>
+            <th>Fats (mg)</th>
+            <th>Proteins (mg)</th>
+            <th>Carbohydrates (mg)</th>
+            <th>Cholesterol (mg)</th>
+            <th>Sodium (mg)</th>
+            <th>Time</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if data %}
+            {% for d in data %}
+            <tr>
+              <td>{{ d['fname'] }}</td>
+              <td>{{ d['calories'] }} kcal</td>
+              <td>{{ d['fat'] }}</td>
+              <td>{{ d['protein'] }}</td>
+              <td>{{ d['carbohydrates'] }}</td>
+              <td>{{ d['cholesterol'] }}</td>
+              <td>{{ d['sodium'] }}</td>
+              <td>{{ d['time'] }}</td>
+              <td>
+                {% if d['entry_id'] %}
+                <form method="POST" action="{{ url_for('delete_entry', entry_id=d['entry_id']) }}" style="display:inline;" onsubmit="return confirm('Delete this meal entry?');">
+                  <button type="submit" class="delete-btn">Delete</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="9" style="text-align: center; color: #777;">No meals logged yet. Upload a food photo or add a food item!</td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
     </div>
-  </section>
-  
-  <script>
-   let sidebar = document.querySelector(".sidebar");
-let sidebarBtn = document.querySelector(".sidebarBtn");
-sidebarBtn.onclick = function() {
-  sidebar.classList.toggle("active");
-  if(sidebar.classList.contains("active")){
-  sidebarBtn.classList.replace("bx-menu" ,"bx-menu-alt-right");
-}else
-  sidebarBtn.classList.replace("bx-menu-alt-right", "bx-menu");
-}
-</script>
-
+  </div>
+</section>
+{% endblock %}

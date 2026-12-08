@@ -2,14 +2,15 @@
 {% block content %}
 
   <div class="login-form-container active">
-    <form action="{{ url_for('register') }}" method="post" >
+    <form action="{{ url_for('register') }}" method="post">
       <h3>Registration form</h3>
       <input
         type="text"
         name="username"
-        placeholder="enter your Username Name"
+        placeholder="enter your Username"
         id="username"
         class="box"
+        required
       />
       <input
         type="email"
@@ -17,6 +18,7 @@
         placeholder="enter your email"
         id="email"
         class="box"
+        required
       />
       <input
         type="password"
@@ -24,21 +26,28 @@
         placeholder="enter your password"
         id="password"
         class="box"
+        required
       />
       <input
         type="password"
-        name="password"
+        name="confirm_password"
         placeholder="Enter confirm password"
-        id="password"
+        id="confirm_password"
         class="box"
+        required
       />
+      {% if msg %}
+      <p style="color: #e74c3c; font-size: 1.4rem; margin: 0.5rem 0;">{{ msg }}</p>
+      {% endif %}
       <div class="remember">
         <input type="checkbox" name="" id="remember-me" />
         <label for="remember-me">remember me</label>
       </div>
       <input type="submit" value="register now" class="btn" />
-      <!-- <p>forget password? <a href="#">click here</a></p> -->
-      
+      <p>
+        already have an account?
+        <a href="{{ url_for('login') }}">login here</a>
+      </p>
     </form>
   </div>
 {% endblock %}

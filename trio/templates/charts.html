@@ -1,73 +1,58 @@
 {% extends 'layout.html' %}
 {% block content %}
-<div class="col-xs-10 col-sm-6 col-md-6 offset-2 my-5">
-  <div class="card">
-     <div class="card-body"></div>
-    
-     <form method="POST" action="/fitFoodie/report" enctype="multipart/form-data">
-        <div class="curmenu d-flex flex-row justify-content-between">
+<div class="container" style="max-width: 780px; margin: 4rem auto;">
+  <div class="card" style="padding: 2.5rem; border-radius: 1.2rem; box-shadow: 0 0.6rem 1.8rem rgba(0,0,0,0.08);">
+     <form method="POST" action="/fitFoodie/report" style="font-size: 1.5rem;">
+        <div class="d-flex flex-wrap align-items-end justify-content-between" style="gap: 1rem;">
            <div>
-              <h7>Nutrient</h7>
-              <select id="ntrlist" name="ntrlist">
-              <option value="fat">Fats</option>
-              <option value="protein">Proteins</option>
-              <option value="sodium">Sodium</option>
-              <option value="cholesterol">Cholesterol</option>
-           </select>
+              <label for="ntrlist"><strong>Nutrient</strong></label>
+              <select id="ntrlist" name="ntrlist" class="form-control" style="font-size: 1.5rem; height: auto;">
+                <option value="fat" {% if nutrient == 'fat' %}selected{% endif %}>Fats</option>
+                <option value="protein" {% if nutrient == 'protein' %}selected{% endif %}>Proteins</option>
+                <option value="sodium" {% if nutrient == 'sodium' %}selected{% endif %}>Sodium</option>
+                <option value="cholesterol" {% if nutrient == 'cholesterol' %}selected{% endif %}>Cholesterol</option>
+              </select>
            </div>
-           <!-- <div class="start_date">
-              <label for="from">Start Date:</label>
-              <input type="date" id="start" name="start">
+           <div>
+              <label for="duration"><strong>Period</strong></label>
+              <select id="duration" name="duration" class="form-control" style="font-size: 1.5rem; height: auto;">
+                <option value="M" {% if period == 'M' %}selected{% endif %}>Monthly</option>
+                <option value="W" {% if period == 'W' %}selected{% endif %}>Weekly</option>
+                <option value="Y" {% if period == 'Y' %}selected{% endif %}>Yearly</option>
+              </select>
            </div>
-           <div class="end_date">
-              <label for="from">End Date:</label>
-              <input type="date" id="end" name="end">
-          </div> -->
-          <div class="view  offset-1">
-           <select id="duration" name="duration">
-               <option value="M">Monthly</option>
-               <option value="W">Weekly</option>
-               <option value="Y">Yearly</option>
-           </select>    
-          </div>
+           <button type="submit" class="btn">Generate Report</button>
         </div>
-           <input type="submit" value="Submit" class="btn btn-info">
-        
-       </form>
-        <!-- <h7>Nutrient</h7>
-        <select id="ntrlist">
-        <option value="fat">Fats</option>
-        <option value="proteins">Proteins</option>
-        <option value="sodium">Sodium</option>
-        </select> -->
+     </form>
 
-       <h1 class="chart-title">Daily Report</h1>
-       <hr>
-       <canvas id="myChart"></canvas>
+     <h1 class="chart-title" style="margin-top: 2rem; font-size: 2.2rem; color: #130f40;">Nutrition Report ({{ nutrient | capitalize }})</h1>
+     <hr>
+     <canvas id="myChart"></canvas>
   </div>
 </div>
-    <script>
-      const ctx = document.getElementById('myChart');
-      let quantity = JSON.parse({{ quantity | tojson }});
-      let durations = JSON.parse({{ durations | tojson }});
-      new Chart(ctx, {
-      type: 'bar',
-      data: {
-      // labels:['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange'],
+<script>
+  const ctx = document.getElementById('myChart');
+  let quantity = JSON.parse({{ quantity | tojson }});
+  let durations = JSON.parse({{ durations | tojson }});
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
       labels: durations,
       datasets: [{
-      label: 'Nutrition quantity',
-      data: quantity,
-      borderWidth: 1
+        label: 'Nutrition quantity (mg)',
+        data: quantity,
+        backgroundColor: 'rgba(39, 174, 96, 0.7)',
+        borderColor: '#27ae60',
+        borderWidth: 1
       }]
-      },
-      options: {
-            scales: {
-            y: {
-               beginAtZero: true
-            }
-            }
+    },
+    options: {
+      scales: {
+        y: {
+          beginAtZero: true
+        }
       }
-      });
-    </script>
+    }
+  });
+</script>
 {% endblock %}
