@@ -14,9 +14,10 @@ def detect_db_config():
     3. SQLite zero-config fallback (/tmp/fitfoodie.db on Vercel or local fitfoodie.db)
     """
     pg_url = (
-        os.getenv("POSTGRES_URL")
-        or os.getenv("POSTGRES_PRISMA_URL")
+        os.getenv("DATABASE_URL_UNPOOLED")
         or os.getenv("POSTGRES_URL_NON_POOLING")
+        or os.getenv("POSTGRES_URL")
+        or os.getenv("POSTGRES_PRISMA_URL")
     )
     db_url = os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or ""
 
@@ -187,6 +188,12 @@ class Database:
             cur.execute(self._adapt_sql(sql), params)
             row = cur.fetchone()
             return self._row_to_dict(cur, row)
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             cur.close()
 
@@ -197,6 +204,12 @@ class Database:
             cur.execute(self._adapt_sql(sql), params)
             rows = cur.fetchall() or []
             return [self._row_to_dict(cur, r) for r in rows]
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             cur.close()
 
