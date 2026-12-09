@@ -7,9 +7,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-GEMINI_MODEL_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    "gemini-2.5-flash:generateContent"
+GEMINI_MODEL_URLS = (
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
 )
 
 GENERIC_FILENAME_WORDS = {
@@ -59,13 +59,23 @@ def _identify_with_gemini(image_data, api_key, top_k=5):
             }
         ]
     }
-    resp = requests.post(
-        GEMINI_MODEL_URL,
-        params={"key": api_key},
-        json=payload,
-        timeout=20,
-    )
-    resp.raise_for_status()
+    resp = None
+    last_exc = None
+    for url in GEMINI_MODEL_URLS:
+        try:
+            resp = requests.post(
+                url,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=payload,
+                timeout=20,
+            )
+            resp.raise_for_status()
+            break
+        except Exception as exc:
+            last_exc = exc
+            resp = None
+    if resp is None:
+        raise last_exc
     data = resp.json()
     text = (
         data.get("candidates", [{}])[0]

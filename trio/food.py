@@ -8,9 +8,9 @@ load_dotenv()
 
 WOLFRAM_QUERY_URL = "https://api.wolframalpha.com/v2/query"
 OPENFOODFACTS_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl"
-GEMINI_MODEL_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    "gemini-2.5-flash:generateContent"
+GEMINI_MODEL_URLS = (
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
 )
 
 DEFAULT_NUTRIENTS = {
@@ -144,13 +144,19 @@ def _fallback_gemini(food):
         '"fat_g", "carbohydrates_g", "protein_g", "cholesterol_mg", "sodium_mg" (all numbers).'
     )
     try:
-        resp = requests.post(
-            GEMINI_MODEL_URL,
-            params={"key": gemini_key},
-            json={"contents": [{"parts": [{"text": prompt}]}]},
-            timeout=10,
-        )
-        resp.raise_for_status()
+        resp = None
+        for url in GEMINI_MODEL_URLS:
+            candidate_resp = requests.post(
+                url,
+                headers={"x-goog-api-key": gemini_key, "Content-Type": "application/json"},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=10,
+            )
+            if candidate_resp.ok:
+                resp = candidate_resp
+                break
+        if resp is None:
+            return None
         text = (
             resp.json()
             .get("candidates", [{}])[0]
