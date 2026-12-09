@@ -1,7 +1,17 @@
 [project]
 name = "fitfoodie"
 version = "1.0.0"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
+dependencies = [
+    "Flask==2.3.3",
+    "pymysql==1.1.0",
+    "pg8000>=1.30.0",
+    "cryptography>=41.0.0",
+    "Pillow>=10.2.0",
+    "requests>=2.31.0",
+    "Werkzeug>=2.3.7",
+    "python-dotenv>=1.0.0",
+]
 
 [tool.vercel]
 entrypoint = "trio.app:app"
