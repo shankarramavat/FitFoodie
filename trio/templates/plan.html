@@ -1,0 +1,223 @@
+{% extends 'layout.html' %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+
+<section class="home-section">
+  <div class="goals-panel">
+    <div class="forFlex" style="margin-top: 0;">
+      <div>
+        <h2 style="margin-bottom: 0.3rem;">Full Body Analysis, Auto Diet &amp; Workout Planner</h2>
+        <p style="font-size: 1.45rem; color: #666;">Enter your physique metrics, goal, and any health conditions to auto-generate your personalized plan and sync dashboard targets.</p>
+      </div>
+      <a href="{{ url_for('dashboard') }}" class="btn" style="background: #130f40;">Back to Dashboard</a>
+    </div>
+
+    {% if msg %}
+      <div class="alert alert-success" style="font-size: 1.45rem; margin-top: 1rem;">{{ msg }}</div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('health_plan') }}" style="font-size: 1.45rem; margin-top: 1.5rem;">
+      <div class="goal-grid">
+        <div class="form-group">
+          <label for="age"><strong>Age (years)</strong></label>
+          <input type="number" class="form-control" id="age" name="age" value="{{ profile.age }}" min="12" max="100" required style="font-size: 1.45rem;">
+        </div>
+        <div class="form-group">
+          <label for="gender"><strong>Gender</strong></label>
+          <select id="gender" name="gender" class="form-control" style="font-size: 1.45rem; height: auto;">
+            <option value="male" {% if profile.gender == 'male' %}selected{% endif %}>Male</option>
+            <option value="female" {% if profile.gender == 'female' %}selected{% endif %}>Female</option>
+            <option value="other" {% if profile.gender == 'other' %}selected{% endif %}>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="height_cm"><strong>Height (cm)</strong></label>
+          <input type="number" step="0.5" class="form-control" id="height_cm" name="height_cm" value="{{ profile.height_cm }}" min="100" max="250" required style="font-size: 1.45rem;">
+        </div>
+        <div class="form-group">
+          <label for="weight_kg"><strong>Current Weight (kg)</strong></label>
+          <input type="number" step="0.1" class="form-control" id="weight_kg" name="weight_kg" value="{{ profile.weight_kg }}" min="25" max="300" required style="font-size: 1.45rem;">
+        </div>
+        <div class="form-group">
+          <label for="target_weight_kg"><strong>Target Weight (kg)</strong></label>
+          <input type="number" step="0.1" class="form-control" id="target_weight_kg" name="target_weight_kg" value="{{ profile.target_weight_kg }}" min="25" max="300" required style="font-size: 1.45rem;">
+        </div>
+        <div class="form-group">
+          <label for="activity_level"><strong>Activity Level</strong></label>
+          <select id="activity_level" name="activity_level" class="form-control" style="font-size: 1.45rem; height: auto;">
+            <option value="sedentary" {% if profile.activity_level == 'sedentary' %}selected{% endif %}>Sedentary (Desk job / minimal exercise)</option>
+            <option value="light" {% if profile.activity_level == 'light' %}selected{% endif %}>Light (1-2 workouts/week)</option>
+            <option value="moderate" {% if profile.activity_level == 'moderate' %}selected{% endif %}>Moderate (3-4 workouts/week)</option>
+            <option value="active" {% if profile.activity_level == 'active' %}selected{% endif %}>Active (5-6 workouts/week)</option>
+            <option value="athlete" {% if profile.activity_level == 'athlete' %}selected{% endif %}>Athlete (Daily intense training)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="physique_goal"><strong>Physique &amp; Fitness Goal</strong></label>
+          <select id="physique_goal" name="physique_goal" class="form-control" style="font-size: 1.45rem; height: auto;">
+            {% for key, label in physique_labels.items() %}
+              <option value="{{ key }}" {% if profile.physique_goal == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="diet_pref"><strong>Diet Preference</strong></label>
+          <select id="diet_pref" name="diet_pref" class="form-control" style="font-size: 1.45rem; height: auto;">
+            <option value="veg" {% if profile.diet_pref == 'veg' %}selected{% endif %}>Vegetarian</option>
+            <option value="eggetarian" {% if profile.diet_pref == 'eggetarian' %}selected{% endif %}>Eggetarian</option>
+            <option value="non_veg" {% if profile.diet_pref == 'non_veg' %}selected{% endif %}>Non-Vegetarian</option>
+            <option value="vegan" {% if profile.diet_pref == 'vegan' %}selected{% endif %}>Vegan</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top: 1.2rem;">
+        <label><strong>Health Conditions / Diseases (select all that apply):</strong></label>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.8rem; margin-top: 0.5rem;">
+          {% for key, info in disease_catalog.items() %}
+          <label style="display: flex; align-items: center; gap: 0.7rem; background: #f8faf8; padding: 0.8rem 1rem; border-radius: 6px; cursor: pointer; font-weight: 400;">
+            <input type="checkbox" name="diseases" value="{{ key }}" {% if key in analysis.diseases %}checked{% endif %}>
+            <span>{{ info.label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top: 1rem;">
+        <label for="allergies"><strong>Allergies / Foods to Avoid (optional)</strong></label>
+        <input type="text" class="form-control" id="allergies" name="allergies" value="{{ profile.allergies }}" placeholder="e.g. peanuts, lactose, gluten" style="font-size: 1.45rem;">
+      </div>
+
+      <button type="submit" class="btn">Generate Full Analysis &amp; Auto Plan</button>
+    </form>
+  </div>
+
+  <!-- Body Analysis Summary -->
+  <div class="overview-boxes">
+    <div class="box">
+      <div class="box-topic">Body Mass Index (BMI)</div>
+      <div class="number">{{ analysis.bmi }}</div>
+      <div class="sub-note">{{ analysis.bmi_category }} (Ideal: {{ analysis.ideal_weight_min }}–{{ analysis.ideal_weight_max }} kg)</div>
+    </div>
+    <div class="box">
+      <div class="box-topic">BMR / Daily Burn (TDEE)</div>
+      <div class="number">{{ analysis.tdee }} kcal</div>
+      <div class="sub-note">Resting BMR: {{ analysis.bmr }} kcal/day</div>
+    </div>
+    <div class="box">
+      <div class="box-topic">Recommended Daily Calories</div>
+      <div class="number">{{ analysis.target_calories }} kcal</div>
+      <div class="sub-note">{{ analysis.physique_label }}{% if analysis.est_weeks %} • ~{{ analysis.est_weeks }} wks to goal{% endif %}</div>
+    </div>
+    <div class="box">
+      <div class="box-topic">Daily Macro Targets</div>
+      <div class="number">{{ analysis.protein_g }}g P / {{ analysis.carbs_g }}g C / {{ analysis.fat_g }}g F</div>
+      <div class="sub-note">Fiber: {{ analysis.fiber_g }}g • Water: {{ analysis.water_liters }} L/day</div>
+    </div>
+    <div class="box">
+      <div class="box-topic">Disease Safety Caps</div>
+      <div class="number">{{ analysis.sodium_limit_mg }} mg Na</div>
+      <div class="sub-note">Cholesterol limit: &lt;= {{ analysis.cholesterol_limit_mg }} mg/day</div>
+    </div>
+  </div>
+
+  <!-- Personalized Daily Diet Plan -->
+  <div class="goals-panel">
+    <h2>Auto-Recommended 6-Meal Diet Plan ({{ profile.diet_pref | upper }})</h2>
+    {% for rule in diet_plan.rules %}
+      <div class="alert alert-info" style="font-size: 1.4rem; margin-bottom: 0.8rem;">{{ rule }}</div>
+    {% endfor %}
+    {% if profile.allergies %}
+      <div class="alert alert-warning" style="font-size: 1.4rem;">Allergy Filter Note: Avoid {{ profile.allergies }} in suggested meals.</div>
+    {% endif %}
+
+    <div class="history" style="box-shadow: none; padding: 0; margin-top: 1.5rem;">
+      <table>
+        <thead>
+          <tr>
+            <th>Meal Slot</th>
+            <th>Recommended Dish</th>
+            <th>Calories</th>
+            <th>Protein / Carbs / Fat</th>
+            <th>Quick Log</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for meal in diet_plan.meals %}
+          <tr>
+            <td><strong>{{ meal.slot }}</strong></td>
+            <td>
+              <div><strong>{{ meal.title }}</strong></div>
+              <div style="font-size: 1.25rem; color: #666;">{{ meal.detail }}</div>
+            </td>
+            <td>{{ meal.kcal }} kcal</td>
+            <td>{{ meal.protein_g }}g / {{ meal.carbs_g }}g / {{ meal.fat_g }}g</td>
+            <td>
+              <form method="POST" action="{{ url_for('log_recommended_meal') }}">
+                <input type="hidden" name="meal_name" value="{{ meal.title }}">
+                <input type="hidden" name="protein_g" value="{{ meal.protein_g }}">
+                <input type="hidden" name="carbs_g" value="{{ meal.carbs_g }}">
+                <input type="hidden" name="fat_g" value="{{ meal.fat_g }}">
+                <button type="submit" class="btn" style="margin-top: 0; font-size: 1.25rem; padding: 0.45rem 1rem;">+ Log Meal</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="goal-grid" style="margin-top: 2rem;">
+      <div style="background: #f1fbf4; padding: 1.5rem; border-radius: 8px; border-left: 4px solid #27ae60;">
+        <h3 style="font-size: 1.7rem; color: #1e8449; margin-bottom: 0.8rem;">Foods to Include</h3>
+        <ul style="font-size: 1.35rem; padding-left: 1.8rem;">
+          {% for item in diet_plan.eat_list %}
+            <li>{{ item }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div style="background: #fdf2f2; padding: 1.5rem; border-radius: 8px; border-left: 4px solid #e74c3c;">
+        <h3 style="font-size: 1.7rem; color: #c0392b; margin-bottom: 0.8rem;">Foods to Limit / Avoid</h3>
+        <ul style="font-size: 1.35rem; padding-left: 1.8rem;">
+          {% for item in diet_plan.avoid_list %}
+            <li>{{ item }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7-Day Personalized Workout Plan -->
+  <div class="goals-panel">
+    <h2>7-Day Personalized Workout Plan ({{ analysis.physique_label }})</h2>
+    {% for note in workout_plan.safety_notes %}
+      <div class="alert alert-warning" style="font-size: 1.4rem;">{{ note }}</div>
+    {% endfor %}
+
+    <div class="history" style="box-shadow: none; padding: 0; margin-top: 1.5rem;">
+      <table>
+        <thead>
+          <tr>
+            <th>Day</th>
+            <th>Focus</th>
+            <th>Strength / Mobility Routine</th>
+            <th>Cardio</th>
+            <th>Est. Burn</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in workout_plan.days %}
+          <tr>
+            <td><strong>{{ d.day }}</strong></td>
+            <td>{{ d.focus }}</td>
+            <td>{{ d.workout }}</td>
+            <td>{{ d.cardio }}</td>
+            <td>{{ d.burn }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}

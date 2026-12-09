@@ -2,10 +2,12 @@
 __pycache__/
 *.pyc
 *.pyo
+*.db
 .env
 trio/.env
 trio/node_modules/
 trio/__pycache__/
+trio/static/uploads/
 *.md
 debug_deploy.py
 test_db.py

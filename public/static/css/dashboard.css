@@ -1,0 +1,134 @@
+.home-section {
+  max-width: 1200px;
+  margin: 2rem auto;
+  padding: 2rem;
+}
+
+.overview-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1.6rem;
+  margin-bottom: 2.5rem;
+}
+
+.overview-boxes .box {
+  background: #ffffff;
+  border-radius: 1.2rem;
+  padding: 2rem;
+  box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.08);
+  border-top: 4px solid #27ae60;
+}
+
+.overview-boxes .box-topic {
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: #666;
+}
+
+.overview-boxes .number {
+  font-size: 2.6rem;
+  font-weight: 700;
+  color: #130f40;
+  margin-top: 0.4rem;
+}
+
+.overview-boxes .sub-note {
+  font-size: 1.25rem;
+  color: #888;
+  margin-top: 0.3rem;
+}
+
+.goals-panel {
+  background: #ffffff;
+  border-radius: 1.2rem;
+  padding: 2.2rem;
+  box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.08);
+  margin-bottom: 2.5rem;
+}
+
+.goals-panel h2 {
+  font-size: 2.2rem;
+  color: #130f40;
+  margin-bottom: 1.5rem;
+}
+
+.goal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.6rem;
+}
+
+.goal-item label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.4rem;
+  color: #333;
+  margin-bottom: 0.5rem;
+}
+
+.progress-track {
+  width: 100%;
+  height: 1.1rem;
+  background: #edf2f7;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: #27ae60;
+  border-radius: 999px;
+}
+
+.forFlex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.history {
+  background: #ffffff;
+  border-radius: 1.2rem;
+  padding: 1.5rem;
+  box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.08);
+  overflow-x: auto;
+}
+
+.history table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1.45rem;
+}
+
+.history th,
+.history td {
+  padding: 1.1rem 1.2rem;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+}
+
+.history th {
+  background: #130f40;
+  color: #fff;
+  font-weight: 600;
+}
+
+.history tr:hover {
+  background: #f9fbf9;
+}
+
+.delete-btn {
+  background: #e74c3c;
+  color: #fff;
+  padding: 0.45rem 1rem;
+  border-radius: 0.4rem;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.delete-btn:hover {
+  background: #c0392b;
+}

@@ -4,13 +4,33 @@
 
 <section class="home-section">
   <div class="home-content">
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="alert alert-success" style="font-size: 1.45rem;">
+          {% for m in messages %}{{ m }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if is_demo_sqlite %}
+      <div class="alert alert-info" style="font-size: 1.35rem;">
+        Running in temporary SQLite mode (`{{ db_backend }}`). To persist data permanently across Vercel deployments, attach <strong>Neon Postgres</strong> in Vercel Storage or set <code>DATABASE_URL</code>.
+      </div>
+    {% endif %}
+
+    <!-- Today's Progress & Quick Actions -->
     <div class="goals-panel">
       <div class="forFlex" style="margin-top: 0;">
-        <h2>Today's Nutrition Progress</h2>
+        <div>
+          <h2 style="margin-bottom: 0.3rem;">Today's Nutrition &amp; Fitness Hub</h2>
+          <p style="font-size: 1.4rem; color: #666;">
+            Plan: <strong>{{ analysis.physique_label }}</strong> • BMI: <strong>{{ analysis.bmi }}</strong> ({{ analysis.bmi_category }}) • Target Water: <strong>{{ analysis.water_liters }} L/day</strong>
+          </p>
+        </div>
         <div>
           <a href="{{ url_for('upload') }}" class="btn">Scan Food</a>
-          <a href="{{ url_for('input') }}" class="btn" style="margin-left: 0.8rem;">Add Manually</a>
-          <a href="{{ url_for('profile') }}" class="btn" style="margin-left: 0.8rem; background: #130f40;">Edit Goals</a>
+          <a href="{{ url_for('input') }}" class="btn" style="margin-left: 0.6rem;">Add Manually</a>
+          <a href="{{ url_for('health_plan') }}" class="btn" style="margin-left: 0.6rem; background: #130f40;">Diet &amp; Workout Plan</a>
         </div>
       </div>
 
@@ -55,6 +75,65 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Real-Time Auto Meal Recommender -->
+    <div class="goals-panel">
+      <div class="forFlex" style="margin-top: 0;">
+        <div>
+          <h2 style="margin-bottom: 0.2rem;">Smart Auto-Recommendations for You</h2>
+          <p style="font-size: 1.4rem; color: #666;">
+            Remaining today: <strong>{{ auto_rec.remaining_calories }} kcal</strong> • Protein needed: <strong>{{ auto_rec.remaining_protein_g }} g</strong>
+          </p>
+        </div>
+        <a href="{{ url_for('health_plan') }}" class="btn" style="background: #130f40;">Customize Health &amp; Diseases</a>
+      </div>
+
+      {% for alert in auto_rec.alerts %}
+        <div class="alert alert-warning" style="font-size: 1.35rem;">{{ alert }}</div>
+      {% endfor %}
+
+      <div class="goal-grid" style="margin-top: 1rem;">
+        {% for s in auto_rec.suggestions %}
+        <div style="background: #f8faf8; padding: 1.4rem; border-radius: 10px; border-left: 4px solid #27ae60; display: flex; flex-direction: column; justify-content: space-between;">
+          <div>
+            <div style="font-size: 1.55rem; font-weight: 600; color: #130f40;">{{ s.name }}</div>
+            <div style="font-size: 1.3rem; color: #555; margin: 0.4rem 0;">{{ s.reason }}</div>
+            <div style="font-size: 1.25rem; color: #27ae60; font-weight: 600;">~{{ s.kcal }} kcal</div>
+          </div>
+          <form method="POST" action="{{ url_for('log_recommended_meal') }}" style="margin-top: 1rem;">
+            <input type="hidden" name="meal_name" value="{{ s.name }}">
+            <button type="submit" class="btn" style="margin-top: 0; font-size: 1.3rem; padding: 0.45rem 1rem;">+ Quick Log</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Daily Weight & Hydration Check-In -->
+    <div class="goals-panel">
+      <h2>Daily Weight &amp; Water Check-In</h2>
+      <form method="POST" action="{{ url_for('weight_log') }}" class="d-flex flex-wrap align-items-end" style="gap: 1.2rem; font-size: 1.45rem;">
+        <div>
+          <label for="weight_kg"><strong>Weight (kg)</strong></label>
+          <input type="number" step="0.1" min="25" max="300" id="weight_kg" name="weight_kg" value="{{ health_profile.weight_kg }}" class="form-control" required style="font-size: 1.45rem;">
+        </div>
+        <div>
+          <label for="water_liters"><strong>Water Intake (L)</strong></label>
+          <input type="number" step="0.1" min="0" max="10" id="water_liters" name="water_liters" value="{{ analysis.water_liters }}" class="form-control" required style="font-size: 1.45rem;">
+        </div>
+        <button type="submit" class="btn">Save Check-In</button>
+      </form>
+      {% if weight_history %}
+      <div style="margin-top: 1.2rem; font-size: 1.35rem; color: #555;">
+        Recent check-ins:
+        {% for w in weight_history %}
+          <span style="display: inline-block; background: #f0f4f1; padding: 0.3rem 0.8rem; border-radius: 6px; margin: 0.25rem;">
+            {{ w.logged_date }}: <strong>{{ w.weight_kg }} kg</strong> ({{ w.water_liters }} L)
+          </span>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
 
     <div class="overview-boxes">
@@ -134,7 +213,7 @@
             {% endfor %}
           {% else %}
             <tr>
-              <td colspan="9" style="text-align: center; color: #777;">No meals logged yet. Upload a food photo or add a food item!</td>
+              <td colspan="9" style="text-align: center; color: #777;">No meals logged yet. Upload a food photo or log a meal from your Diet Plan!</td>
             </tr>
           {% endif %}
         </tbody>

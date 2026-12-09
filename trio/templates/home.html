@@ -14,7 +14,8 @@
     <p>Upload an image of food and you will get the nutritional value on one click-></p>
       {% if login %}
       <a href="{{ url_for('upload') }}" class="btn upload_img">Upload Image</a>
-      <a href="{{ url_for('input') }}" class="btn" style="margin-left: 1rem;">Enter Food Name</a>
+      <a href="{{ url_for('input') }}" class="btn" style="margin-left: 0.8rem;">Enter Food Name</a>
+      <a href="{{ url_for('health_plan') }}" class="btn" style="margin-left: 0.8rem; background: #130f40;">Diet &amp; Workout Plan</a>
       {% endif %}
 
 {% if not login %}
