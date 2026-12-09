@@ -3,7 +3,13 @@ import datetime as DT
 import json
 import os
 import re
+import sys
 from io import BytesIO
+
+# Ensure trio/ is on sys.path whether loaded as trio.app:app or app:app
+_TRIO_DIR = os.path.dirname(os.path.abspath(__file__))
+if _TRIO_DIR not in sys.path:
+    sys.path.insert(0, _TRIO_DIR)
 
 from dotenv import load_dotenv
 from flask import (
