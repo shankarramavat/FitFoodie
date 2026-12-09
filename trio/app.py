@@ -27,7 +27,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 from db import Database
-from food import estimate_calories, nutrients
+from food import estimate_calories, nutrients, scale_nutrients
 from ml_model import food_identifier_candidates
 from recommender import (
     DISEASE_CATALOG,
@@ -552,6 +552,7 @@ def upload_image():
     try:
         candidates = food_identifier_candidates(file_bytes, top_k=5, filename=filename)
         food_name = candidates[0]["name"]
+        ai_nutrients = candidates[0].get("nutrients_mg")
     except Exception as exc:
         return render_template(
             "uploads.html",
@@ -565,6 +566,8 @@ def upload_image():
     nutr_result = nutrients(food_name, servings=servings)
     nutrients_value = nutr_result[0] or {}
     nutr_img_url = nutr_result[1] or ""
+    if not any(v > 0 for v in nutrients_value.values()) and ai_nutrients:
+        nutrients_value = scale_nutrients(ai_nutrients, servings)
     calories = estimate_calories(nutrients_value)
     label = f"{food_name} ({servings:g}x)" if servings != 1.0 else food_name
 

@@ -34,9 +34,15 @@ def _identify_with_gemini(image_data, api_key, top_k=5):
     encoded_image = base64.b64encode(image_data).decode("utf-8")
     prompt = (
         f"Identify the food item(s) in this photo. Return ONLY a valid JSON array of up to {top_k} "
-        "objects ordered from most likely to least likely, each with keys "
-        '"name" (short common food name, 1-3 words) and "confidence" (number 0-100). '
-        'Example: [{"name": "masala dosa", "confidence": 94}, {"name": "crepe", "confidence": 70}]'
+        "objects ordered from most likely to least likely, each with keys:\n"
+        '- "name": short common food name (1-3 words)\n'
+        '- "confidence": number 0-100\n'
+        '- "fat_g": estimated total fat in grams per standard serving (number)\n'
+        '- "carbohydrates_g": estimated total carbohydrates in grams per standard serving (number)\n'
+        '- "protein_g": estimated protein in grams per standard serving (number)\n'
+        '- "cholesterol_mg": estimated cholesterol in mg per standard serving (number)\n'
+        '- "sodium_mg": estimated sodium in mg per standard serving (number)\n'
+        'Example: [{"name":"pomegranate","confidence":96,"fat_g":1.8,"carbohydrates_g":29,"protein_g":2.6,"cholesterol_mg":0,"sodium_mg":5}]'
     )
     payload = {
         "contents": [
@@ -68,17 +74,24 @@ def _identify_with_gemini(image_data, api_key, top_k=5):
         .get("text", "")
         .strip()
     )
-    # Strip optional markdown code fences
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.MULTILINE).strip()
     parsed = json.loads(text)
     results = []
     for item in parsed[:top_k]:
         name = str(item.get("name", "")).strip()
         if name:
+            nutrients_mg = {
+                "fat": round(float(item.get("fat_g", 0) or 0) * 1000.0, 2),
+                "carbohydrates": round(float(item.get("carbohydrates_g", 0) or 0) * 1000.0, 2),
+                "protein": round(float(item.get("protein_g", 0) or 0) * 1000.0, 2),
+                "cholesterol": round(float(item.get("cholesterol_mg", 0) or 0), 2),
+                "sodium": round(float(item.get("sodium_mg", 0) or 0), 2),
+            }
             results.append(
                 {
                     "name": name,
                     "confidence": round(float(item.get("confidence", 85)), 1),
+                    "nutrients_mg": nutrients_mg,
                 }
             )
     if not results:
@@ -89,7 +102,7 @@ def _identify_with_gemini(image_data, api_key, top_k=5):
 def food_identifier_candidates(image_data, top_k=5, filename=None):
     """
     Identify food candidates from `image_data` (bytes).
-    Uses GEMINI_API_KEY if configured; returns fallback hint or raises clear message.
+    Uses GEMINI_API_KEY if configured; falls back to descriptive filename hint if available.
     """
     gemini_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if gemini_key:
@@ -99,18 +112,16 @@ def food_identifier_candidates(image_data, top_k=5, filename=None):
             print(f"Gemini vision error: {exc}")
             hint = _guess_from_filename(filename)
             if hint:
-                return [{"name": hint, "confidence": 65.0}]
+                return [{"name": hint, "confidence": 65.0, "nutrients_mg": None}]
             raise RuntimeError(f"AI vision request failed: {exc}") from exc
 
-    # Clarifai retired its public api.clarifai.com endpoints in 2026;
-    # fall back cleanly to filename hint if descriptive, otherwise raise clear setup hint.
     hint = _guess_from_filename(filename)
     if hint:
-        return [{"name": hint, "confidence": 60.0}]
+        return [{"name": hint, "confidence": 60.0, "nutrients_mg": None}]
 
     raise RuntimeError(
-        "AI photo recognition requires GEMINI_API_KEY in Vercel Environment Variables "
-        "(Clarifai public endpoints were shut down). You can still type the dish name manually below."
+        "AI photo recognition requires GEMINI_API_KEY in Vercel Environment Variables. "
+        "You can still type the dish name manually below."
     )
 
 

@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import requests
@@ -7,6 +8,10 @@ load_dotenv()
 
 WOLFRAM_QUERY_URL = "https://api.wolframalpha.com/v2/query"
 OPENFOODFACTS_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl"
+GEMINI_MODEL_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    "gemini-2.5-flash:generateContent"
+)
 
 DEFAULT_NUTRIENTS = {
     "fat": 0.0,
@@ -20,28 +25,52 @@ DEFAULT_NUTRIENTS = {
 COMMON_FOODS_MG = {
     "apple": {"fat": 300.0, "carbohydrates": 25000.0, "cholesterol": 0.0, "protein": 500.0, "sodium": 2.0},
     "banana": {"fat": 400.0, "carbohydrates": 27000.0, "cholesterol": 0.0, "protein": 1300.0, "sodium": 1.0},
+    "pomegranate": {"fat": 1800.0, "carbohydrates": 29000.0, "cholesterol": 0.0, "protein": 2600.0, "sodium": 5.0},
+    "mango": {"fat": 600.0, "carbohydrates": 25000.0, "cholesterol": 0.0, "protein": 1400.0, "sodium": 2.0},
+    "orange": {"fat": 200.0, "carbohydrates": 15400.0, "cholesterol": 0.0, "protein": 1200.0, "sodium": 0.0},
+    "watermelon": {"fat": 200.0, "carbohydrates": 11500.0, "cholesterol": 0.0, "protein": 900.0, "sodium": 2.0},
+    "grapes": {"fat": 200.0, "carbohydrates": 27000.0, "cholesterol": 0.0, "protein": 1100.0, "sodium": 3.0},
+    "strawberry": {"fat": 400.0, "carbohydrates": 11700.0, "cholesterol": 0.0, "protein": 1000.0, "sodium": 1.5},
     "egg": {"fat": 5000.0, "carbohydrates": 600.0, "cholesterol": 186.0, "protein": 6300.0, "sodium": 71.0},
     "boiled egg": {"fat": 5000.0, "carbohydrates": 600.0, "cholesterol": 186.0, "protein": 6300.0, "sodium": 71.0},
+    "omelette": {"fat": 14000.0, "carbohydrates": 1500.0, "cholesterol": 370.0, "protein": 13000.0, "sodium": 320.0},
     "chicken breast": {"fat": 3600.0, "carbohydrates": 0.0, "cholesterol": 85.0, "protein": 31000.0, "sodium": 74.0},
+    "chicken": {"fat": 7000.0, "carbohydrates": 0.0, "cholesterol": 88.0, "protein": 27000.0, "sodium": 82.0},
+    "fish": {"fat": 5000.0, "carbohydrates": 0.0, "cholesterol": 65.0, "protein": 22000.0, "sodium": 70.0},
     "paneer": {"fat": 20000.0, "carbohydrates": 1200.0, "cholesterol": 56.0, "protein": 18000.0, "sodium": 18.0},
     "rice": {"fat": 400.0, "carbohydrates": 45000.0, "cholesterol": 0.0, "protein": 4300.0, "sodium": 2.0},
     "brown rice": {"fat": 1800.0, "carbohydrates": 45000.0, "cholesterol": 0.0, "protein": 5000.0, "sodium": 10.0},
+    "biryani": {"fat": 12000.0, "carbohydrates": 52000.0, "cholesterol": 45.0, "protein": 18000.0, "sodium": 580.0},
     "oats": {"fat": 3500.0, "carbohydrates": 27000.0, "cholesterol": 0.0, "protein": 5000.0, "sodium": 2.0},
     "oatmeal": {"fat": 3500.0, "carbohydrates": 27000.0, "cholesterol": 0.0, "protein": 5000.0, "sodium": 115.0},
     "roti": {"fat": 1500.0, "carbohydrates": 22000.0, "cholesterol": 0.0, "protein": 3500.0, "sodium": 120.0},
+    "chapati": {"fat": 1500.0, "carbohydrates": 22000.0, "cholesterol": 0.0, "protein": 3500.0, "sodium": 120.0},
+    "paratha": {"fat": 9000.0, "carbohydrates": 32000.0, "cholesterol": 0.0, "protein": 5000.0, "sodium": 260.0},
     "dal": {"fat": 3000.0, "carbohydrates": 24000.0, "cholesterol": 0.0, "protein": 9000.0, "sodium": 240.0},
+    "rajma": {"fat": 4000.0, "carbohydrates": 32000.0, "cholesterol": 0.0, "protein": 11000.0, "sodium": 310.0},
+    "chole": {"fat": 6000.0, "carbohydrates": 35000.0, "cholesterol": 0.0, "protein": 10000.0, "sodium": 350.0},
+    "khichdi": {"fat": 4500.0, "carbohydrates": 38000.0, "cholesterol": 0.0, "protein": 9500.0, "sodium": 320.0},
+    "poha": {"fat": 4500.0, "carbohydrates": 34000.0, "cholesterol": 0.0, "protein": 4000.0, "sodium": 280.0},
+    "upma": {"fat": 5000.0, "carbohydrates": 32000.0, "cholesterol": 0.0, "protein": 5000.0, "sodium": 290.0},
     "masala dosa": {"fat": 12000.0, "carbohydrates": 48000.0, "cholesterol": 0.0, "protein": 8000.0, "sodium": 420.0},
     "dosa": {"fat": 5000.0, "carbohydrates": 29000.0, "cholesterol": 0.0, "protein": 4000.0, "sodium": 220.0},
     "idli": {"fat": 400.0, "carbohydrates": 16000.0, "cholesterol": 0.0, "protein": 2500.0, "sodium": 150.0},
+    "sambar": {"fat": 2500.0, "carbohydrates": 18000.0, "cholesterol": 0.0, "protein": 5000.0, "sodium": 340.0},
     "milk": {"fat": 8000.0, "carbohydrates": 12000.0, "cholesterol": 24.0, "protein": 8000.0, "sodium": 107.0},
     "curd": {"fat": 4000.0, "carbohydrates": 7000.0, "cholesterol": 15.0, "protein": 5000.0, "sodium": 70.0},
     "bread": {"fat": 1000.0, "carbohydrates": 15000.0, "cholesterol": 0.0, "protein": 2700.0, "sodium": 140.0},
+    "sandwich": {"fat": 9000.0, "carbohydrates": 30000.0, "cholesterol": 20.0, "protein": 11000.0, "sodium": 480.0},
     "salad": {"fat": 2000.0, "carbohydrates": 10000.0, "cholesterol": 0.0, "protein": 3000.0, "sodium": 80.0},
     "tofu": {"fat": 4800.0, "carbohydrates": 1900.0, "cholesterol": 0.0, "protein": 8000.0, "sodium": 7.0},
+    "pasta": {"fat": 6000.0, "carbohydrates": 44000.0, "cholesterol": 0.0, "protein": 9000.0, "sodium": 320.0},
+    "noodles": {"fat": 7000.0, "carbohydrates": 42000.0, "cholesterol": 0.0, "protein": 8000.0, "sodium": 550.0},
     "pizza": {"fat": 10000.0, "carbohydrates": 33000.0, "cholesterol": 25.0, "protein": 11000.0, "sodium": 600.0},
     "burger": {"fat": 14000.0, "carbohydrates": 30000.0, "cholesterol": 45.0, "protein": 15000.0, "sodium": 520.0},
     "momo": {"fat": 6000.0, "carbohydrates": 28000.0, "cholesterol": 15.0, "protein": 9000.0, "sodium": 380.0},
     "momos": {"fat": 6000.0, "carbohydrates": 28000.0, "cholesterol": 15.0, "protein": 9000.0, "sodium": 380.0},
+    "smoothie": {"fat": 5000.0, "carbohydrates": 36000.0, "cholesterol": 8.0, "protein": 9000.0, "sodium": 80.0},
+    "coffee": {"fat": 1500.0, "carbohydrates": 6000.0, "cholesterol": 5.0, "protein": 1500.0, "sodium": 25.0},
+    "tea": {"fat": 1500.0, "carbohydrates": 8000.0, "cholesterol": 5.0, "protein": 1200.0, "sodium": 20.0},
 }
 
 
@@ -106,6 +135,46 @@ def get_nutrient_value(text_or_tokens, nutrient_name):
     return _extract_from_text(text, patterns)
 
 
+def _fallback_gemini(food):
+    gemini_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    if not gemini_key:
+        return None
+    prompt = (
+        f"Give standard single-serving nutrition facts for '{food}'. Return ONLY valid JSON with keys: "
+        '"fat_g", "carbohydrates_g", "protein_g", "cholesterol_mg", "sodium_mg" (all numbers).'
+    )
+    try:
+        resp = requests.post(
+            GEMINI_MODEL_URL,
+            params={"key": gemini_key},
+            json={"contents": [{"parts": [{"text": prompt}]}]},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        text = (
+            resp.json()
+            .get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.MULTILINE).strip()
+        parsed = json.loads(text)
+        data = {
+            "fat": round(float(parsed.get("fat_g", 0) or 0) * 1000.0, 2),
+            "carbohydrates": round(float(parsed.get("carbohydrates_g", 0) or 0) * 1000.0, 2),
+            "protein": round(float(parsed.get("protein_g", 0) or 0) * 1000.0, 2),
+            "cholesterol": round(float(parsed.get("cholesterol_mg", 0) or 0), 2),
+            "sodium": round(float(parsed.get("sodium_mg", 0) or 0), 2),
+        }
+        if any(v > 0 for v in data.values()):
+            return data
+    except Exception as exc:
+        print(f"Gemini nutrition fallback error: {exc}")
+    return None
+
+
 def _fallback_openfoodfacts(food):
     """Free fallback lookup via OpenFoodFacts (per 100g serving, converted to mg)."""
     try:
@@ -116,24 +185,23 @@ def _fallback_openfoodfacts(food):
                 "search_simple": 1,
                 "action": "process",
                 "json": 1,
-                "page_size": 1,
+                "page_size": 5,
             },
+            headers={"User-Agent": "FitFoodie/1.0 (https://fit-foodie-e7ix.vercel.app)"},
             timeout=6,
         )
         resp.raise_for_status()
-        products = resp.json().get("products") or []
-        if not products:
-            return None
-        nutriments = products[0].get("nutriments") or {}
-        data = {
-            "fat": round(float(nutriments.get("fat_100g", 0) or 0) * 1000.0, 2),
-            "carbohydrates": round(float(nutriments.get("carbohydrates_100g", 0) or 0) * 1000.0, 2),
-            "cholesterol": round(float(nutriments.get("cholesterol_100g", 0) or 0) * 1000.0, 2),
-            "protein": round(float(nutriments.get("proteins_100g", 0) or 0) * 1000.0, 2),
-            "sodium": round(float(nutriments.get("sodium_100g", 0) or 0) * 1000.0, 2),
-        }
-        if any(v > 0 for v in data.values()):
-            return data
+        for product in resp.json().get("products") or []:
+            nutriments = product.get("nutriments") or {}
+            data = {
+                "fat": round(float(nutriments.get("fat_100g", 0) or 0) * 1000.0, 2),
+                "carbohydrates": round(float(nutriments.get("carbohydrates_100g", 0) or 0) * 1000.0, 2),
+                "cholesterol": round(float(nutriments.get("cholesterol_100g", 0) or 0) * 1000.0, 2),
+                "protein": round(float(nutriments.get("proteins_100g", 0) or 0) * 1000.0, 2),
+                "sodium": round(float(nutriments.get("sodium_100g", 0) or 0) * 1000.0, 2),
+            }
+            if any(v > 0 for v in data.values()):
+                return data
     except Exception as exc:
         print(f"OpenFoodFacts fallback error: {exc}")
     return None
@@ -152,7 +220,7 @@ def _fallback_common_foods(food):
 def nutrients(food, servings=1.0):
     """
     Query WolframAlpha v2 JSON API for food nutritional information, with
-    OpenFoodFacts and built-in common-food fallbacks if unavailable.
+    Gemini, built-in common foods, and OpenFoodFacts fallbacks if unavailable.
     Returns [nutrients_dict_in_mg, nutrition_label_image_url].
     """
     app_id = os.getenv("WOLFRAM_APP_ID")
@@ -207,7 +275,11 @@ def nutrients(food, servings=1.0):
             print(f"Error querying WolframAlpha: {exc}")
 
     if not any(v > 0 for v in nutrients_data.values()):
-        fallback = _fallback_common_foods(food) or _fallback_openfoodfacts(food)
+        fallback = (
+            _fallback_gemini(food)
+            or _fallback_common_foods(food)
+            or _fallback_openfoodfacts(food)
+        )
         if fallback:
             nutrients_data = fallback
 
