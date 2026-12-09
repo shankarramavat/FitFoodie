@@ -550,11 +550,17 @@ def upload_image():
         return redirect(url_for("upload"))
 
     try:
-        candidates = food_identifier_candidates(file_bytes, top_k=5)
+        candidates = food_identifier_candidates(file_bytes, top_k=5, filename=filename)
         food_name = candidates[0]["name"]
     except Exception as exc:
-        flash(f"Could not identify food from image: {exc}")
-        return redirect(url_for("upload"))
+        return render_template(
+            "uploads.html",
+            filename=filename,
+            image_data=img_str,
+            vision_error=str(exc),
+            servings=servings,
+            login=True,
+        )
 
     nutr_result = nutrients(food_name, servings=servings)
     nutrients_value = nutr_result[0] or {}

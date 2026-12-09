@@ -5,7 +5,7 @@
 
     {% with messages = get_flashed_messages() %}
         {% if messages %}
-            <ul class="alert alert-warning" style="list-style: none; padding: 1rem; font-size: 1.5rem;">
+            <ul class="alert alert-warning" style="list-style: none; padding: 1rem; font-size: 1.5rem; text-transform: none;">
             {% for message in messages %}
                 <li>{{ message }}</li>
             {% endfor %}
@@ -13,7 +13,23 @@
         {% endif %}
     {% endwith %}
 
-    {% if filename %}
+    {% if vision_error %}
+        <div class="alert alert-warning" style="font-size: 1.45rem; text-transform: none;">
+            {{ vision_error }}
+        </div>
+        {% if image_data %}
+            <img src="data:image/jpeg;base64,{{ image_data }}" alt="Uploaded Food" style="max-width: 260px; border-radius: 10px; margin: 1rem 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+        {% endif %}
+        <form method="POST" action="{{ url_for('upload_input') }}" style="margin-top: 1.5rem; font-size: 1.5rem;">
+            <div class="form-group">
+                <label for="manual_dish"><strong>Confirm or enter the dish name in your photo:</strong></label>
+                <input id="manual_dish" type="text" name="inp" class="form-control" placeholder="e.g. apple, masala dosa, paneer, chicken breast" required style="font-size: 1.5rem; height: 4.2rem; text-transform: none;">
+            </div>
+            <input type="hidden" name="servings" value="{{ servings or 1 }}">
+            <button type="submit" class="btn">Get Nutrition Info &amp; Log Meal</button>
+            <a href="{{ url_for('upload') }}" class="btn" style="background: #130f40; margin-left: 0.8rem;">Try Another Photo</a>
+        </form>
+    {% elif filename %}
         <div style="margin: 2rem 0;">
             <h2 style="font-size: 2.2rem; color: #27ae60;">Detected: <strong>{{ display_food or food }}</strong></h2>
 
@@ -83,7 +99,7 @@
             </div>
             <div class="form-group">
                 <label for="servings">Serving Size</label>
-                <select id="servings" name="servings" class="form-control" style="font-size: 1.5rem; height: auto;">
+                <select id="servings" name="servings" class="form-control" style="font-size: 1.5rem; height: 4.2rem; padding: 0.4rem 1rem;">
                     <option value="0.5">0.5x (Half serving)</option>
                     <option value="1" selected>1x (Standard serving)</option>
                     <option value="1.5">1.5x</option>

@@ -480,6 +480,9 @@ def recommend_next_meals(today_totals, analysis, diet_pref="veg"):
             "name": "Cucumber mint salad & green tea",
             "reason": "Low-calorie, hydrating option since you've nearly met today's calorie target.",
             "kcal": 60,
+            "protein_g": 2,
+            "carbs_g": 11,
+            "fat_g": 1,
         })
     elif rem_protein >= 25:
         if diet_pref == "non_veg":
@@ -487,24 +490,36 @@ def recommend_next_meals(today_totals, analysis, diet_pref="veg"):
                 "name": "Grilled chicken breast with steamed broccoli",
                 "reason": f"High protein (~35g) to close your remaining {rem_protein}g protein gap.",
                 "kcal": 290,
+                "protein_g": 35,
+                "carbs_g": 10,
+                "fat_g": 12,
             })
         elif diet_pref == "vegan":
             suggestions.append({
                 "name": "Stir-fried tofu & edamame quinoa bowl",
                 "reason": f"Plant protein (~26g) to close your remaining {rem_protein}g protein gap.",
                 "kcal": 340,
+                "protein_g": 26,
+                "carbs_g": 36,
+                "fat_g": 10,
             })
         else:
             suggestions.append({
                 "name": "Low-fat paneer tikka & moong sprouts salad",
                 "reason": f"Rich vegetarian protein (~25g) to cover your remaining {rem_protein}g protein gap.",
                 "kcal": 310,
+                "protein_g": 25,
+                "carbs_g": 24,
+                "fat_g": 12,
             })
     else:
         suggestions.append({
             "name": "Vegetable oats bowl with chia seeds",
             "reason": f"Balanced complex carbs & fiber to fit your remaining {round(rem_cal)} kcal.",
             "kcal": 260,
+            "protein_g": 9,
+            "carbs_g": 42,
+            "fat_g": 6,
         })
 
     if "diabetes" in diseases or "pcos" in diseases:
@@ -512,18 +527,27 @@ def recommend_next_meals(today_totals, analysis, diet_pref="veg"):
             "name": "Roasted chana & buttermilk",
             "reason": "Low-glycemic snack that keeps blood sugar steady.",
             "kcal": 150,
+            "protein_g": 8,
+            "carbs_g": 22,
+            "fat_g": 3,
         })
     elif analysis["physique_label"].startswith("Weight Gain"):
         suggestions.append({
             "name": "Peanut butter banana oat smoothie",
             "reason": "Healthy calorie surplus (~380 kcal) to support steady weight gain.",
             "kcal": 380,
+            "protein_g": 14,
+            "carbs_g": 48,
+            "fat_g": 15,
         })
     else:
         suggestions.append({
             "name": "Mixed vegetable clear soup & roasted makhana",
             "reason": "Light, nutrient-dense evening option.",
             "kcal": 140,
+            "protein_g": 4,
+            "carbs_g": 24,
+            "fat_g": 3,
         })
 
     return {

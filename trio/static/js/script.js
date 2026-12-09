@@ -1,20 +1,21 @@
-document.querySelector(".home").onmousemove = (e) => {
-  let x = (window.innerWidth - e.pageX * 2) / 90;
-  let y = (window.innerHeight - e.pageY * 2) / 90;
+const homeEl = document.querySelector(".home");
+const parallaxEl = document.querySelector(".home .home-parallax-img");
 
-  document.querySelector(
-    ".home .home-parallax-img"
-  ).style.transform = `translateX(${y}px) translateY(${x}px)`;
-};
+if (homeEl && parallaxEl) {
+  homeEl.onmousemove = (e) => {
+    const x = (window.innerWidth - e.pageX * 2) / 90;
+    const y = (window.innerHeight - e.pageY * 2) / 90;
+    parallaxEl.style.transform = `translateX(${y}px) translateY(${x}px)`;
+  };
 
-document.querySelector(".home").onmouseleave = () => {
-  document.querySelector(
-    ".home .home-parallax-img"
-  ).style.transform = `translateX(0px) translateY(0px)`;
-};
+  homeEl.onmouseleave = () => {
+    parallaxEl.style.transform = "translateX(0px) translateY(0px)";
+  };
+}
 
-// toggle menu/navbar script
-$('.menu-btn').click(function(){
-  $('.navbar .menu').toggleClass("active");
-  $('.menu-btn i').toggleClass("active");
-});
+if (typeof $ !== "undefined") {
+  $(".menu-btn").click(function () {
+    $(".navbar .menu").toggleClass("active");
+    $(".menu-btn i").toggleClass("active");
+  });
+}

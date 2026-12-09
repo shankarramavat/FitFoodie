@@ -103,6 +103,9 @@
           </div>
           <form method="POST" action="{{ url_for('log_recommended_meal') }}" style="margin-top: 1rem;">
             <input type="hidden" name="meal_name" value="{{ s.name }}">
+            <input type="hidden" name="protein_g" value="{{ s.protein_g }}">
+            <input type="hidden" name="carbs_g" value="{{ s.carbs_g }}">
+            <input type="hidden" name="fat_g" value="{{ s.fat_g }}">
             <button type="submit" class="btn" style="margin-top: 0; font-size: 1.3rem; padding: 0.45rem 1rem;">+ Quick Log</button>
           </form>
         </div>

@@ -21,6 +21,17 @@
       rel="stylesheet"
       href="{{ url_for('static',filename='css/main.css') }}"
     />
+    <style>
+      input, select, textarea, .alert, p, li, td, .form-control {
+        text-transform: none !important;
+      }
+      select.form-control {
+        height: 4.2rem !important;
+        padding: 0.4rem 1rem !important;
+        font-size: 1.5rem !important;
+        appearance: auto;
+      }
+    </style>
   </head>
   <body>
     <header class="header">
