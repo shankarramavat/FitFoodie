@@ -13,9 +13,10 @@ if (homeEl && parallaxEl) {
   };
 }
 
-if (typeof $ !== "undefined") {
-  $(".menu-btn").click(function () {
-    $(".navbar .menu").toggleClass("active");
-    $(".menu-btn i").toggleClass("active");
+const mobileMenuBtn = document.getElementById("mobile-menu-btn");
+const mainNavbar = document.getElementById("main-navbar");
+if (mobileMenuBtn && mainNavbar) {
+  mobileMenuBtn.addEventListener("click", () => {
+    mainNavbar.classList.toggle("active");
   });
 }

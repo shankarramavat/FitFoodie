@@ -1,32 +1,48 @@
 .home-section {
-  max-width: 1200px;
+  position: relative;
+  left: 0 !important;
+  width: 100% !important;
+  max-width: 1220px;
+  min-height: auto !important;
   margin: 2rem auto;
-  padding: 2rem;
+  padding: 1.6rem !important;
+}
+
+.home-section .home-content {
+  margin-left: 0 !important;
+  padding-top: 0 !important;
+  text-align: left !important;
 }
 
 .overview-boxes {
-  display: grid;
+  display: grid !important;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 1.6rem;
-  margin-bottom: 2.5rem;
+  padding: 0 !important;
+  margin: 0 0 2.4rem 0 !important;
 }
 
 .overview-boxes .box {
+  display: block !important;
+  width: 100% !important;
+  margin-bottom: 0 !important;
   background: #ffffff;
   border-radius: 1.2rem;
-  padding: 2rem;
+  padding: 1.8rem 2rem;
   box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.08);
   border-top: 4px solid #27ae60;
+  text-align: left;
 }
 
 .overview-boxes .box-topic {
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   font-weight: 500;
   color: #666;
 }
 
 .overview-boxes .number {
-  font-size: 2.6rem;
+  display: block;
+  font-size: 2.4rem;
   font-weight: 700;
   color: #130f40;
   margin-top: 0.4rem;
@@ -43,25 +59,26 @@
   border-radius: 1.2rem;
   padding: 2.2rem;
   box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.08);
-  margin-bottom: 2.5rem;
+  margin-bottom: 2.2rem;
 }
 
 .goals-panel h2 {
-  font-size: 2.2rem;
+  font-size: 2.1rem;
   color: #130f40;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.2rem;
 }
 
 .goal-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1.4rem;
 }
 
 .goal-item label {
   display: flex;
   justify-content: space-between;
-  font-size: 1.4rem;
+  gap: 0.8rem;
+  font-size: 1.35rem;
   color: #333;
   margin-bottom: 0.5rem;
 }
@@ -81,39 +98,53 @@
 }
 
 .forFlex {
-  display: flex;
+  display: flex !important;
+  flex-direction: row !important;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 1.2rem;
   margin: 1.5rem 0;
+  text-align: left;
 }
 
 .history {
+  display: block !important;
+  width: 100% !important;
+  margin-top: 1.2rem !important;
   background: #ffffff;
   border-radius: 1.2rem;
-  padding: 1.5rem;
+  padding: 1.2rem;
   box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.08);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .history table {
-  width: 100%;
+  width: 100% !important;
+  min-width: 720px;
   border-collapse: collapse;
-  font-size: 1.45rem;
+  font-size: 1.4rem;
 }
 
 .history th,
 .history td {
-  padding: 1.1rem 1.2rem;
+  padding: 1rem 1.1rem;
   text-align: left;
   border-bottom: 1px solid #eee;
+  vertical-align: middle;
 }
 
 .history th {
   background: #130f40;
   color: #fff;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.history tr {
+  width: auto !important;
+  height: auto !important;
 }
 
 .history tr:hover {
@@ -131,4 +162,35 @@
 
 .delete-btn:hover {
   background: #c0392b;
+}
+
+@media (max-width: 768px) {
+  .home-section {
+    margin: 1rem auto;
+    padding: 1rem !important;
+  }
+
+  .goals-panel {
+    padding: 1.5rem;
+  }
+
+  .forFlex {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  .forFlex .btn {
+    margin-left: 0 !important;
+    margin-right: 0.6rem;
+    margin-top: 0.6rem;
+  }
+
+  .overview-boxes {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+  }
+
+  .overview-boxes .number {
+    font-size: 2rem;
+  }
 }

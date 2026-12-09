@@ -22,14 +22,78 @@
       href="{{ url_for('static',filename='css/main.css') }}"
     />
     <style>
-      input, select, textarea, .alert, p, li, td, .form-control {
+      html, body {
+        overflow-x: hidden;
+        max-width: 100%;
+      }
+      input, select, textarea, .alert, p, li, td, th, .form-control {
         text-transform: none !important;
       }
-      select.form-control {
+      select, select.form-control {
         height: 4.2rem !important;
         padding: 0.4rem 1rem !important;
         font-size: 1.5rem !important;
-        appearance: auto;
+        background: #fff !important;
+        border: 1px solid #ced4da !important;
+        border-radius: 0.4rem !important;
+        color: #130f40 !important;
+        appearance: auto !important;
+      }
+      .header {
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+      #mobile-menu-btn {
+        display: none;
+        font-size: 2.4rem;
+        color: #130f40;
+        background: #f7f7f7;
+        padding: 0.6rem 1.1rem;
+        border-radius: 0.5rem;
+        cursor: pointer;
+      }
+      .upload_img {
+        width: auto !important;
+      }
+      @media (max-width: 768px) {
+        #mobile-menu-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .header .navbar {
+          width: 100%;
+          display: none;
+          position: static !important;
+          clip-path: none !important;
+          -webkit-clip-path: none !important;
+          border-top: 1px solid #eee !important;
+          border-bottom: none !important;
+          padding-top: 0.8rem;
+        }
+        .header .navbar.active {
+          display: block !important;
+        }
+        .header .navbar a {
+          margin: 0.8rem 0 !important;
+          font-size: 1.8rem !important;
+        }
+        .login-form-container form {
+          width: 92% !important;
+          padding: 2rem !important;
+        }
+        .container {
+          width: calc(100% - 2rem) !important;
+          margin-left: auto !important;
+          margin-right: auto !important;
+          padding: 1.6rem !important;
+        }
+        .upload_img {
+          width: auto !important;
+        }
+        .home .home-parallax-img {
+          width: 100% !important;
+        }
       }
     </style>
   </head>
@@ -37,7 +101,11 @@
     <header class="header">
       <a href="{{ url_for('home') }}" class="logo"> <i class="fas fa-utensils"></i>Fit Foodie</a>
 
-      <nav class="navbar">
+      <button type="button" id="mobile-menu-btn" aria-label="Toggle navigation">
+        <i class="fas fa-bars"></i>
+      </button>
+
+      <nav class="navbar" id="main-navbar">
         <a href="/">Home</a>
         <a href="/#about">About</a>
         <a href="/#order">Contact Us</a>
